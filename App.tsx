@@ -12,7 +12,10 @@ import MapFloatingControls from './components/MapFloatingControls';
 import BottomTabBar, { TabKey } from './components/BottomTabBar';
 import RouteSelectSheet from './components/RouteSelectSheet';
 import { useCurrentLocation } from './hooks/useCurrentLocation';
-import { DUMMY_ROUTE_NUMBERS } from './services/dummyRoutes';
+import { getSortedRouteNumbers } from './data/routeRegistry';
+
+// 노선 관리 파일에서 정렬된 노선 번호 목록을 한 번만 계산해서 재사용한다.
+const SORTED_ROUTE_NUMBERS = getSortedRouteNumbers();
 
 // 화면 UI(App)와 지도 UI(components/MapView)를 분리했다.
 // App은 상단/하단 인터페이스, 바텀시트, 탭 상태를 다루고,
@@ -120,7 +123,7 @@ function AppContent() {
 
       <RouteSelectSheet
         ref={sheetRef}
-        routes={DUMMY_ROUTE_NUMBERS}
+        routes={SORTED_ROUTE_NUMBERS}
         selectedRoutes={isRealtimeTab ? selectedRealtimeRoutes : selectedPathRoutes}
         onToggleRoute={isRealtimeTab ? handleToggleRealtimeRoute : handleTogglePathRoute}
         onChangeIndex={handleSheetChangeIndex}
