@@ -25,6 +25,19 @@ export function useCurrentLocation() {
         return null;
       }
 
+      // 캐시된 마지막 위치가 있으면 그걸 먼저 즉시 반환해서 체감 속도를 높인다.
+      // (GPS 새로 잡는 getCurrentPositionAsync는 수 초씩 걸릴 수 있음)
+      const lastKnown = await Location.getLastKnownPositionAsync({
+        maxAge: 60000, // 1분 이내 캐시면 신선하다고 보고 그대로 사용
+      });
+
+      if (lastKnown) {
+        return {
+          latitude: lastKnown.coords.latitude,
+          longitude: lastKnown.coords.longitude,
+        };
+      }
+
       const position = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });

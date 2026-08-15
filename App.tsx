@@ -1,22 +1,37 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import BottomSheet from '@gorhom/bottom-sheet';
 
 import AppMapView, { AppMapViewHandle } from './components/MapView';
 import TopBar from './components/TopBar';
-import BottomBar from './components/BottomBar';
+import MapFloatingControls from './components/MapFloatingControls';
+import BottomTabBar, { TabKey } from './components/BottomTabBar';
+import RouteSelectSheet from './components/RouteSelectSheet';
 import { useCurrentLocation } from './hooks/useCurrentLocation';
+import { DUMMY_ROUTE_NUMBERS } from './services/dummyRoutes';
 
 // 화면 UI(App)와 지도 UI(components/MapView)를 분리했다.
-// App은 상단/하단 인터페이스 상태와 권한 요청 흐름만 다루고,
+// App은 상단/하단 인터페이스, 바텀시트, 탭 상태를 다루고,
 // 실제 지도 렌더링은 AppMapView가 전담한다.
+//
+// 노선 선택은 지금은 단일 선택으로 동작하지만(같은 항목을 다시 누르면 해제),
+// 상태를 string[]로 두어 나중에 다중 선택으로 바꿀 때 로직만 교체하면 되도록 해뒀다.
 
 function AppContent() {
   const mapRef = useRef<AppMapViewHandle>(null);
+  const sheetRef = useRef<BottomSheet>(null);
+
   const [showsUserLocation, setShowsUserLocation] = useState(false);
   const [heading, setHeading] = useState(0);
-  const { getCurrentLocation, isLoading, errorMessage } = useCurrentLocation();
+  const [activeTab, setActiveTab] = useState<TabKey | null>(null);
+  const [selectedRealtimeRoutes, setSelectedRealtimeRoutes] = useState<string[]>([]);
+  const [selectedPathRoutes, setSelectedPathRoutes] = useState<string[]>([]);
+
+  const { getCurrentLocation, errorMessage } = useCurrentLocation();
 
   const handlePressLocate = async () => {
     const location = await getCurrentLocation();
@@ -42,6 +57,43 @@ function AppContent() {
     mapRef.current?.resetNorth();
   };
 
+  const handleSelectTab = (tab: TabKey) => {
+    if (tab === 'directions') {
+      Alert.alert('준비 중인 기능입니다', '길찾기는 다음 단계에서 추가될 예정입니다.');
+      return;
+    }
+
+    if (activeTab === tab) {
+      sheetRef.current?.close();
+      return;
+    }
+
+    setActiveTab(tab);
+    sheetRef.current?.snapToIndex(1);
+  };
+
+  const handleSheetChangeIndex = useCallback((index: number) => {
+    if (index === -1) {
+      setActiveTab(null);
+    }
+  }, []);
+
+  // 현재는 단일 선택: 같은 항목을 누르면 해제, 다른 항목을 누르면 교체.
+  // 다중 선택으로 바꾸려면 이 두 함수만 배열에 추가/제거하는 로직으로 바꾸면 된다.
+  const handleToggleRealtimeRoute = (routeNo: string) => {
+    setSelectedRealtimeRoutes((prev) => (prev.includes(routeNo) ? [] : [routeNo]));
+  };
+
+  const handleTogglePathRoute = (routeNo: string) => {
+    setSelectedPathRoutes((prev) => (prev.includes(routeNo) ? [] : [routeNo]));
+  };
+
+  const handlePressRefresh = () => {
+    // TODO: 실시간 버스 위치 API 재조회 (다음 단계에서 연결)
+  };
+
+  const isRealtimeTab = activeTab === 'realtime';
+
   return (
     <View style={styles.container}>
       <StatusBar style="dark" />
@@ -52,23 +104,46 @@ function AppContent() {
         onHeadingChange={setHeading}
       />
 
-      <TopBar />
+      <TopBar activeTab={activeTab} onPressRefresh={handlePressRefresh} />
 
-      <BottomBar
-        heading={heading}
-        onPressCompass={handlePressCompass}
-        onPressLocate={handlePressLocate}
-        isLocating={isLoading}
+      {/* 나침반/현재 위치 아이콘은 탭이 열려있지 않은 기본 화면에서만 보여준다. */}
+      {activeTab === null && (
+        <MapFloatingControls
+          heading={heading}
+          onPressCompass={handlePressCompass}
+          onPressLocate={handlePressLocate}
+        />
+      )}
+
+      <BottomTabBar activeTab={activeTab} onSelectTab={handleSelectTab} />
+
+      <RouteSelectSheet
+        ref={sheetRef}
+        routes={DUMMY_ROUTE_NUMBERS}
+        selectedRoutes={isRealtimeTab ? selectedRealtimeRoutes : selectedPathRoutes}
+        onToggleRoute={isRealtimeTab ? handleToggleRealtimeRoute : handleTogglePathRoute}
+        onChangeIndex={handleSheetChangeIndex}
       />
     </View>
   );
 }
 
 export default function App() {
+  const [fontsLoaded] = useFonts({
+    'NanumSquareRound-ExtraBold': require('./constants/fonts/NanumSquareRoundEB.ttf'),
+  });
+
+  if (!fontsLoaded) {
+    // 폰트 로드 전에는 빈 화면만 잠깐 보여준다 (스플래시 화면이 대신 떠 있는 상태).
+    return null;
+  }
+
   return (
-    <SafeAreaProvider>
-      <AppContent />
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={styles.container}>
+      <SafeAreaProvider>
+        <AppContent />
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
