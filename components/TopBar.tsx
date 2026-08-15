@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     paddingBottom: 14,
-    paddingHorizontal: 8,
+    paddingHorizontal: 20, // 좌우측 여백
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
     borderBottomColor: '#000000',
@@ -75,11 +75,11 @@ const styles = StyleSheet.create({
   defaultRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 45,  // 로고와 검색창 사이 간격
   },
   logo: {
-    width: 210,
-    height: 50,
+    width: 105,
+    height: 25,
   },
   searchBar: {
     flex: 1,
