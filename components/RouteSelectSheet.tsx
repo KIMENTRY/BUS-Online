@@ -21,7 +21,13 @@ type RouteSelectSheetProps = {
  */
 const RouteSelectSheet = forwardRef<RouteSelectSheetHandle, RouteSelectSheetProps>(
   ({ routes, selectedRoutes, onToggleRoute, onChangeIndex }, ref) => {
-    const snapPoints = useMemo(() => ['12%', '55%', '90%'], []);
+    // 스냅 지점을 촘촘하게 둬서 자유롭게 조절하는 느낌을 준다.
+    // 가장 작은 지점을 화면의 20%(1/5)로 잡아서, 그보다 더 아래로 끌면
+    // enablePanDownToClose에 의해 시트가 자동으로 닫히도록 한다.
+    const snapPoints = useMemo(
+      () => ['20%', '25%', '45%', '35%', '40%', '30%', '50%', '55%', '60%', '65%', '70%', '75%', '80%', '85%', '88.15%'],
+      []
+    );
 
     return (
       <BottomSheet
@@ -29,6 +35,7 @@ const RouteSelectSheet = forwardRef<RouteSelectSheetHandle, RouteSelectSheetProp
         index={-1}
         snapPoints={snapPoints}
         enablePanDownToClose
+        enableDynamicSizing={false}
         onChange={onChangeIndex}
       >
         <BottomSheetFlatList

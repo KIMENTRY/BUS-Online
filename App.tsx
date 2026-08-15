@@ -69,7 +69,8 @@ function AppContent() {
     }
 
     setActiveTab(tab);
-    sheetRef.current?.snapToIndex(1);
+    // snapPoints: ['20%', '32%', '45%', '58%', '70%', '82%', '92%'] 중 index 2 = '45%'로 기본 오픈
+    sheetRef.current?.snapToIndex(2);
   };
 
   const handleSheetChangeIndex = useCallback((index: number) => {
