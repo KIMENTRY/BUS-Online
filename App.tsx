@@ -134,7 +134,7 @@ function AppContent() {
 
 export default function App() {
   const [fontsLoaded] = useFonts({
-    'NanumSquareRound-ExtraBold': require('./constants/fonts/NanumSquareRoundEB.ttf'),
+    'NanumSquareRound-ExtraBold': require('./assets/fonts/NanumSquareRoundEB.ttf'),
   });
 
   if (!fontsLoaded) {

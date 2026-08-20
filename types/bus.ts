@@ -75,22 +75,36 @@ export type BusOperator = {
 };
 
 /**
- * 노선의 정적(고정) 메타데이터.
- * data/routeRegistry.ts(노선 관리 파일)가 이 타입의 배열을 관리한다.
+ * API(진주시 버스정보 getRouteList 등)로 자동으로 채울 수 있는 노선 정적 정보.
+ * data/routeRegistryAuto.ts를 동기화 스크립트가 통째로 덮어쓰며 관리한다.
  */
-export type BusRouteInfo = {
+export type RouteAutoInfo = {
   routeNo: string;
-  operator: BusOperator;
-  vehicles: BusVehicle[];
-  /** 경유 정류장 목록 (순서 포함) */
-  routeStops: RouteStop[];
-  dispatchTimes: DispatchTime[];
+  /** 지원(변형) 노선 번호. 진주시 API 기준 "0"이 기본/대표 노선. */
+  suptNo: string;
+  /** 진주시 API 원본 노선 유형 ("일반" | "순환" 등) */
+  routeType: string;
+  /** 진주시 API의 비고(rmrk) - 변형 노선 설명 등 */
+  remark?: string;
   /** 기점 */
   origin: string;
   /** 회차지 (없는 노선도 있을 수 있어 optional) */
   turnaroundPoint?: string;
   /** 종점 */
   destination: string;
+};
+
+/**
+ * API에 없어서 사람이 직접 입력/관리해야 하는 노선 정보.
+ * data/routeRegistryManual.ts에서 관리하며, 동기화 스크립트는 이 파일을 절대 건드리지 않는다.
+ */
+export type RouteManualInfo = {
+  routeNo: string;
+  operator: BusOperator;
+  vehicles: BusVehicle[];
+  /** 경유 정류장 목록 (순서 포함) */
+  routeStops: RouteStop[];
+  dispatchTimes: DispatchTime[];
   /** 첫차 시각, "HH:mm" */
   firstDeparture: string;
   /** 막차 시각, "HH:mm" */
@@ -98,6 +112,12 @@ export type BusRouteInfo = {
   /** 정류장 구간별 평균 소요시간 */
   segmentDurations: StopSegmentDuration[];
 };
+
+/**
+ * 화면에서 실제로 쓰는 최종 노선 정보. RouteAutoInfo + RouteManualInfo를 routeNo로 합친 것.
+ * data/routeRegistry.ts가 이 타입의 배열을 만들어서 내보낸다.
+ */
+export type BusRouteInfo = RouteAutoInfo & Omit<RouteManualInfo, 'routeNo'>;
 
 /** 특정 정류장의 도착 예정 정보 (동적, busApi.ts가 채움) */
 export type StopArrivalEstimate = {
