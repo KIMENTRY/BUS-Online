@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -19,6 +19,9 @@ import { BusMarker, BusRoute } from './types/bus';
 
 // 노선 관리 파일에서 정렬된 노선 번호 목록을 한 번만 계산해서 재사용한다.
 const SORTED_ROUTE_NUMBERS = getSortedRouteNumbers();
+
+// 실시간 위치 자동 갱신 주기 (5~10초 범위 중간값).
+const REALTIME_POLL_INTERVAL_MS = 5000;
 
 // 화면 UI(App)와 지도 UI(components/MapView)를 분리했다.
 // App은 상단/하단 인터페이스, 바텀시트, 탭 상태를 다루고,
@@ -129,6 +132,20 @@ function AppContent() {
     const buses = await fetchBuses(selectedRealtimeRoutes[0]);
     setRealtimeBuses(buses);
   };
+
+  // 실시간 위치 자동 갱신: 노선이 선택되어 있는 동안 일정 주기로 다시 조회한다.
+  // 선택 해제되면(빈 배열) 자동으로 폴링이 멈춘다.
+  useEffect(() => {
+    if (selectedRealtimeRoutes.length === 0) return;
+
+    const routeNo = selectedRealtimeRoutes[0];
+    const intervalId = setInterval(async () => {
+      const buses = await fetchBuses(routeNo);
+      setRealtimeBuses(buses);
+    }, REALTIME_POLL_INTERVAL_MS);
+
+    return () => clearInterval(intervalId);
+  }, [selectedRealtimeRoutes]);
 
   const isRealtimeTab = activeTab === 'realtime';
 
