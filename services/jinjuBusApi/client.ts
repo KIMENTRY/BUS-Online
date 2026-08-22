@@ -34,11 +34,24 @@ export async function requestJinjuBusApi<T>(
   const url = `${BASE_URL}/${operation}?${query.toString()}`;
 
   const response = await fetch(url);
+  const rawText = await response.text();
+
   if (!response.ok) {
-    throw new Error(`진주시 버스 API 요청 실패: ${operation} (status ${response.status})`);
+    // data.go.kr은 403/401 같은 에러 상태에서도 원인을 담은 본문(JSON 또는 XML)을 같이 보내는
+    // 경우가 많다. 상태 코드만 던지면 원인을 못 찾으니 본문을 최대한 같이 보여준다.
+    throw new Error(
+      `진주시 버스 API 요청 실패: ${operation} (status ${response.status})\n응답 본문: ${rawText.slice(0, 500)}`
+    );
   }
 
-  const data = await response.json();
+  let data: any;
+  try {
+    data = JSON.parse(rawText);
+  } catch {
+    throw new Error(
+      `진주시 버스 API 응답을 JSON으로 해석할 수 없습니다: ${operation}\n응답 본문: ${rawText.slice(0, 500)}`
+    );
+  }
 
   if (data.resultCode !== '200') {
     throw new Error(`진주시 버스 API 오류: ${operation} - ${data.resultMsg ?? '알 수 없는 오류'}`);

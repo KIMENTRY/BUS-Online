@@ -28,5 +28,37 @@ export type JinjuRouteListResponse = {
   routeAll: JinjuRouteListItem[];
 };
 
+/** GET /getBusLoc 응답의 버스 한 대 정보. */
+export type JinjuBusLocItem = {
+  /** 차량번호 */
+  vhno: string;
+  /** 저상버스 여부 (Y/N) */
+  lfbusYn: string;
+  /** 경도 */
+  lgtd: number;
+  /** 위도 */
+  lttd: number;
+  /** 방금 통과한 정류장 ID */
+  pasgBstaSrvcId: number;
+  /** 갱신 시각 */
+  altrDtm: string;
+  /** 행선지/방향명 */
+  drctNm: string;
+};
+
+/** GET /getBusLoc 전체 응답. */
+export type JinjuBusLocResponse = {
+  resultCode: string;
+  resultMsg: string;
+  timestamp: string;
+  totalCount: number;
+  busLoc: {
+    routeNo: string;
+    suptNo: string;
+    bus: JinjuBusLocItem[];
+  };
+};
+
 // TODO: getRouteDetail, getRouteBsta, getRouteTimeTable, getBusList, getTpcoList,
-// getBstaList 등 나머지 엔드포인트 스펙 확인되는 대로 원본 응답 타입을 여기에 추가한다.
+// getBstaList, getRoutePath, getBstaArrival, getRouteBstaAvgTime 등 나머지 엔드포인트
+// 스펙 확인되는 대로 원본 응답 타입을 여기에 추가한다.

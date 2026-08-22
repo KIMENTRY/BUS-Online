@@ -12,7 +12,10 @@ import MapFloatingControls from './components/MapFloatingControls';
 import BottomTabBar, { TabKey } from './components/BottomTabBar';
 import RouteSelectSheet from './components/RouteSelectSheet';
 import { useCurrentLocation } from './hooks/useCurrentLocation';
+import { useFavoriteRoutes } from './hooks/useFavoriteRoutes';
 import { getSortedRouteNumbers } from './data/routeRegistry';
+import { fetchBuses, fetchBusRoutes } from './services/busApi';
+import { BusMarker, BusRoute } from './types/bus';
 
 // 노선 관리 파일에서 정렬된 노선 번호 목록을 한 번만 계산해서 재사용한다.
 const SORTED_ROUTE_NUMBERS = getSortedRouteNumbers();
@@ -23,6 +26,9 @@ const SORTED_ROUTE_NUMBERS = getSortedRouteNumbers();
 //
 // 노선 선택은 지금은 단일 선택으로 동작하지만(같은 항목을 다시 누르면 해제),
 // 상태를 string[]로 두어 나중에 다중 선택으로 바꿀 때 로직만 교체하면 되도록 해뒀다.
+//
+// 노선을 선택하면 바텀시트를 닫고, 곧바로 해당 탭에 맞는 데이터(실시간 위치/노선 경로)를
+// API로 가져와서 지도에 반영한다.
 
 function AppContent() {
   const mapRef = useRef<AppMapViewHandle>(null);
@@ -33,8 +39,11 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<TabKey | null>(null);
   const [selectedRealtimeRoutes, setSelectedRealtimeRoutes] = useState<string[]>([]);
   const [selectedPathRoutes, setSelectedPathRoutes] = useState<string[]>([]);
+  const [realtimeBuses, setRealtimeBuses] = useState<BusMarker[]>([]);
+  const [routePolylines, setRoutePolylines] = useState<BusRoute[]>([]);
 
   const { getCurrentLocation, errorMessage } = useCurrentLocation();
+  const { favorites, toggleFavorite } = useFavoriteRoutes();
 
   const handlePressLocate = async () => {
     const location = await getCurrentLocation();
@@ -72,7 +81,8 @@ function AppContent() {
     }
 
     setActiveTab(tab);
-    // snapPoints: ['20%', '32%', '45%', '58%', '70%', '82%', '92%'] 중 index 2 = '45%'로 기본 오픈
+    // snapPoints 중 '45%' 위치로 기본 오픈. snapPoints를 직접 커스텀하셨다면
+    // 이 인덱스가 원하는 위치와 다를 수 있으니 필요하면 숫자만 조정하세요.
     sheetRef.current?.snapToIndex(2);
   };
 
@@ -82,18 +92,42 @@ function AppContent() {
     }
   }, []);
 
-  // 현재는 단일 선택: 같은 항목을 누르면 해제, 다른 항목을 누르면 교체.
-  // 다중 선택으로 바꾸려면 이 두 함수만 배열에 추가/제거하는 로직으로 바꾸면 된다.
-  const handleToggleRealtimeRoute = (routeNo: string) => {
-    setSelectedRealtimeRoutes((prev) => (prev.includes(routeNo) ? [] : [routeNo]));
+  // 노선을 누르면: 선택 상태 갱신 → 시트 닫기 → 해당 탭에 맞는 데이터 API로 조회 → 지도에 반영.
+  // 같은 노선을 다시 누르면 선택 해제되고 지도에서도 사라진다.
+  const handleToggleRealtimeRoute = async (routeNo: string) => {
+    const isDeselecting = selectedRealtimeRoutes.includes(routeNo);
+    const next = isDeselecting ? [] : [routeNo];
+    setSelectedRealtimeRoutes(next);
+
+    if (isDeselecting) {
+      setRealtimeBuses([]);
+      return;
+    }
+
+    sheetRef.current?.close();
+    const buses = await fetchBuses(routeNo);
+    setRealtimeBuses(buses);
   };
 
-  const handleTogglePathRoute = (routeNo: string) => {
-    setSelectedPathRoutes((prev) => (prev.includes(routeNo) ? [] : [routeNo]));
+  const handleTogglePathRoute = async (routeNo: string) => {
+    const isDeselecting = selectedPathRoutes.includes(routeNo);
+    const next = isDeselecting ? [] : [routeNo];
+    setSelectedPathRoutes(next);
+
+    if (isDeselecting) {
+      setRoutePolylines([]);
+      return;
+    }
+
+    sheetRef.current?.close();
+    const routes = await fetchBusRoutes(routeNo);
+    setRoutePolylines(routes);
   };
 
-  const handlePressRefresh = () => {
-    // TODO: 실시간 버스 위치 API 재조회 (다음 단계에서 연결)
+  const handlePressRefresh = async () => {
+    if (selectedRealtimeRoutes.length === 0) return;
+    const buses = await fetchBuses(selectedRealtimeRoutes[0]);
+    setRealtimeBuses(buses);
   };
 
   const isRealtimeTab = activeTab === 'realtime';
@@ -106,6 +140,8 @@ function AppContent() {
         ref={mapRef}
         showsUserLocation={showsUserLocation}
         onHeadingChange={setHeading}
+        buses={realtimeBuses}
+        routes={routePolylines}
       />
 
       <TopBar activeTab={activeTab} onPressRefresh={handlePressRefresh} />
@@ -127,6 +163,8 @@ function AppContent() {
         selectedRoutes={isRealtimeTab ? selectedRealtimeRoutes : selectedPathRoutes}
         onToggleRoute={isRealtimeTab ? handleToggleRealtimeRoute : handleTogglePathRoute}
         onChangeIndex={handleSheetChangeIndex}
+        favorites={favorites}
+        onToggleFavorite={toggleFavorite}
       />
     </View>
   );

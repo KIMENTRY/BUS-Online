@@ -1,36 +1,53 @@
-// 진주시 버스 실시간 위치 API 연동 계층 (향후 구현 예정)
+// 진주시 버스 실시간 위치/노선 API 연동 계층.
 //
 // 이 파일은 지도 컴포넌트(components/MapView.tsx)가 버스 데이터를
-// 어디서 어떻게 가져오는지 알 필요 없도록, API 호출 로직을 분리해두기 위한
-// 자리표시자(placeholder)이다.
+// 어디서 어떻게 가져오는지 알 필요 없도록, API 호출 로직을 분리해두기 위한 계층이다.
 //
-// 1단계(지도 화면)에서는 아래 함수들을 실제로 호출하지 않는다.
-// 추후 공공데이터포털(또는 진주시) 버스 위치 API 연동 시 이 파일 내부만 구현하면 되고,
-// 화면/지도 컴포넌트 쪽 코드는 수정할 필요가 없도록 설계한다.
+// fetchBuses는 실제로 getBusLoc API에 연결되어 있다 (응답 형태를 실제 테스트로 확인함).
+// fetchBusRoutes, fetchBusStops는 아직 응답 필드명을 확인 못해서 자리표시자 상태다.
 
 import { BusMarker, BusRoute, BusStop } from '../types/bus';
+import { requestJinjuBusApi } from './jinjuBusApi/client';
+import { JinjuBusLocResponse } from './jinjuBusApi/types';
 
 /**
- * 실시간 버스 위치 목록을 가져온다.
- * @param routeNo 특정 노선만 조회하고 싶을 때 사용 (미지정 시 전체)
+ * 실시간 버스 위치 목록을 가져온다. (getBusLoc 연동)
+ * @param routeNo 조회할 노선 번호. 없으면 빈 배열을 반환한다 (전체 조회는 아직 지원 안 함).
+ * @param suptNo 지원(변형) 노선 번호. 기본값 "0" (대표 노선).
  */
-export async function fetchBuses(routeNo?: string): Promise<BusMarker[]> {
-  // TODO: 진주시 버스 실시간 위치 API 연동
-  return [];
+export async function fetchBuses(routeNo?: string, suptNo: string = '0'): Promise<BusMarker[]> {
+  if (!routeNo) return [];
+
+  try {
+    const response = await requestJinjuBusApi<JinjuBusLocResponse>('getBusLoc', {
+      routeNo,
+      suptNo,
+    });
+
+    return response.busLoc.bus.map((bus) => ({
+      id: bus.vhno,
+      routeNo: response.busLoc.routeNo,
+      latitude: bus.lttd,
+      longitude: bus.lgtd,
+    }));
+  } catch (error) {
+    console.warn('fetchBuses 실패:', error);
+    return [];
+  }
 }
 
 /**
  * 노선 경로(Polyline 좌표 목록)를 가져온다.
+ * TODO: getRoutePath 응답 필드명을 확인하는 대로 실제 연동. 지금은 빈 배열만 반환한다.
  */
 export async function fetchBusRoutes(routeNo?: string): Promise<BusRoute[]> {
-  // TODO: 노선 경로 API 연동
   return [];
 }
 
 /**
  * 정류장 목록을 가져온다.
+ * TODO: getRouteBsta 응답 필드명을 확인하는 대로 실제 연동. 지금은 빈 배열만 반환한다.
  */
 export async function fetchBusStops(routeNo?: string): Promise<BusStop[]> {
-  // TODO: 정류장 정보 API 연동
   return [];
 }
