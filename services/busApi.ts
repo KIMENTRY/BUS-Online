@@ -8,7 +8,7 @@
 
 import { BusMarker, BusRoute, BusStop } from '../types/bus';
 import { requestJinjuBusApi } from './jinjuBusApi/client';
-import { JinjuBusLocResponse } from './jinjuBusApi/types';
+import { JinjuBusLocResponse, JinjuRoutePathResponse } from './jinjuBusApi/types';
 
 /**
  * 실시간 버스 위치 목록을 가져온다. (getBusLoc 연동)
@@ -37,11 +37,39 @@ export async function fetchBuses(routeNo?: string, suptNo: string = '0'): Promis
 }
 
 /**
- * 노선 경로(Polyline 좌표 목록)를 가져온다.
- * TODO: getRoutePath 응답 필드명을 확인하는 대로 실제 연동. 지금은 빈 배열만 반환한다.
+ * 노선 경로(Polyline 좌표 목록)를 가져온다. (getRoutePath 연동)
+ * 노선이 왕복이면 상행/하행(drct) 두 방향이 따로 오는데, 방향별로 각각 하나의
+ * BusRoute(선)로 분리해서 반환한다 - 지도에서 두 방향이 겹쳐도 구분해 그릴 수 있도록.
+ * @param routeNo 조회할 노선 번호. 없으면 빈 배열을 반환한다.
+ * @param suptNo 지원(변형) 노선 번호. 기본값 "0" (대표 노선).
  */
-export async function fetchBusRoutes(routeNo?: string): Promise<BusRoute[]> {
-  return [];
+export async function fetchBusRoutes(routeNo?: string, suptNo: string = '0'): Promise<BusRoute[]> {
+  if (!routeNo) return [];
+
+  try {
+    const response = await requestJinjuBusApi<JinjuRoutePathResponse>('getRoutePath', {
+      routeNo,
+      suptNo,
+    });
+
+    const pointsByDirection = new Map<string, typeof response.routePath.path>();
+    for (const point of response.routePath.path) {
+      const list = pointsByDirection.get(point.drct) ?? [];
+      list.push(point);
+      pointsByDirection.set(point.drct, list);
+    }
+
+    return Array.from(pointsByDirection.entries()).map(([drct, points]) => ({
+      id: `${response.routePath.routeNo}-dir${drct}`,
+      routeNo: response.routePath.routeNo,
+      coordinates: [...points]
+        .sort((a, b) => a.sqno - b.sqno)
+        .map((point) => ({ latitude: point.lttd, longitude: point.lgtd })),
+    }));
+  } catch (error) {
+    console.warn('fetchBusRoutes 실패:', error);
+    return [];
+  }
 }
 
 /**

@@ -59,6 +59,32 @@ export type JinjuBusLocResponse = {
   };
 };
 
+/** GET /getRoutePath 응답의 좌표 한 점. */
+export type JinjuRoutePathPoint = {
+  /** 방향 ("1" 상행, "2" 하행으로 추정) */
+  drct: string;
+  /** 해당 방향 내 순번 */
+  sqno: number;
+  /** 경도 */
+  lgtd: number;
+  /** 위도 */
+  lttd: number;
+};
+
+/** GET /getRoutePath 전체 응답. */
+export type JinjuRoutePathResponse = {
+  resultCode: string;
+  resultMsg: string;
+  timestamp: string;
+  totalCount: number;
+  routePath: {
+    routeNo: string;
+    suptNo: string;
+    cordCnt: number;
+    path: JinjuRoutePathPoint[];
+  };
+};
+
 // TODO: getRouteDetail, getRouteBsta, getRouteTimeTable, getBusList, getTpcoList,
-// getBstaList, getRoutePath, getBstaArrival, getRouteBstaAvgTime 등 나머지 엔드포인트
+// getBstaList, getBstaArrival, getRouteBstaAvgTime 등 나머지 엔드포인트
 // 스펙 확인되는 대로 원본 응답 타입을 여기에 추가한다.
