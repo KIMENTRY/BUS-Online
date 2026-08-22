@@ -10,7 +10,8 @@ import AppMapView, { AppMapViewHandle } from './components/MapView';
 import TopBar from './components/TopBar';
 import MapFloatingControls from './components/MapFloatingControls';
 import BottomTabBar, { TabKey } from './components/BottomTabBar';
-import RouteSelectSheet from './components/RouteSelectSheet';
+import RouteSelectSheet, { ROUTE_SHEET_SNAP_POINTS } from './components/RouteSelectSheet';
+import RealtimeRefreshButton from './components/RealtimeRefreshButton';
 import { useCurrentLocation } from './hooks/useCurrentLocation';
 import { useFavoriteRoutes } from './hooks/useFavoriteRoutes';
 import { getSortedRouteNumbers } from './data/routeRegistry';
@@ -21,7 +22,7 @@ import { BusMarker, BusRoute } from './types/bus';
 const SORTED_ROUTE_NUMBERS = getSortedRouteNumbers();
 
 // 실시간 위치 자동 갱신 주기 (5~10초 범위 중간값).
-const REALTIME_POLL_INTERVAL_MS = 5000;
+const REALTIME_POLL_INTERVAL_MS = 7000;
 
 // 화면 UI(App)와 지도 UI(components/MapView)를 분리했다.
 // App은 상단/하단 인터페이스, 바텀시트, 탭 상태를 다루고,
@@ -40,6 +41,7 @@ function AppContent() {
   const [showsUserLocation, setShowsUserLocation] = useState(false);
   const [heading, setHeading] = useState(0);
   const [activeTab, setActiveTab] = useState<TabKey | null>(null);
+  const [sheetIndex, setSheetIndex] = useState(-1);
   const [selectedRealtimeRoutes, setSelectedRealtimeRoutes] = useState<string[]>([]);
   const [selectedPathRoutes, setSelectedPathRoutes] = useState<string[]>([]);
   const [realtimeBuses, setRealtimeBuses] = useState<BusMarker[]>([]);
@@ -90,10 +92,25 @@ function AppContent() {
   };
 
   const handleSheetChangeIndex = useCallback((index: number) => {
+    setSheetIndex(index);
     if (index === -1) {
       setActiveTab(null);
     }
   }, []);
+
+  // 노선을 선택했을 때 시트를 어떻게 할지 정한다.
+  // 지금 시트 크기가 40%보다 크면 40%로 줄이고, 40% 이하면 그대로 둔다 (완전히 닫지 않는다).
+  const collapseSheetAfterSelection = useCallback(() => {
+    const currentPercent =
+      sheetIndex >= 0 ? parseFloat(ROUTE_SHEET_SNAP_POINTS[sheetIndex] ?? '0') : 0;
+
+    if (currentPercent > 40) {
+      const fortyIndex = ROUTE_SHEET_SNAP_POINTS.findIndex((sp) => parseFloat(sp) === 40);
+      if (fortyIndex >= 0) {
+        sheetRef.current?.snapToIndex(fortyIndex);
+      }
+    }
+  }, [sheetIndex]);
 
   // 노선을 누르면: 선택 상태 갱신 → 시트 닫기 → 해당 탭에 맞는 데이터 API로 조회 → 지도에 반영.
   // 같은 노선을 다시 누르면 선택 해제되고 지도에서도 사라진다.
@@ -107,7 +124,7 @@ function AppContent() {
       return;
     }
 
-    sheetRef.current?.close();
+    collapseSheetAfterSelection();
     const buses = await fetchBuses(routeNo);
     setRealtimeBuses(buses);
   };
@@ -122,7 +139,7 @@ function AppContent() {
       return;
     }
 
-    sheetRef.current?.close();
+    collapseSheetAfterSelection();
     const routes = await fetchBusRoutes(routeNo);
     setRoutePolylines(routes);
   };
@@ -162,6 +179,11 @@ function AppContent() {
       />
 
       <TopBar activeTab={activeTab} onPressRefresh={handlePressRefresh} />
+
+      {/* 실시간 버스 위치 기능이 켜져있으면(노선 선택됨) 검색창 아래 우측에 원형 새로고침 버튼을 보여준다. */}
+      {selectedRealtimeRoutes.length > 0 && (
+        <RealtimeRefreshButton onPress={handlePressRefresh} />
+      )}
 
       {/* 나침반/현재 위치 아이콘은 탭이 열려있지 않은 기본 화면에서만 보여준다. */}
       {activeTab === null && (

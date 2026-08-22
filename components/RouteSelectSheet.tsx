@@ -1,11 +1,19 @@
-import React, { forwardRef, useMemo } from 'react';
+import React, { forwardRef, useCallback, useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import BottomSheet, { BottomSheetFlatList } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetFlatList, BottomSheetFlatListMethods } from '@gorhom/bottom-sheet';
 import { Star } from 'lucide-react-native';
 
 import { FONT_EXTRA_BOLD } from '../constants/fonts';
 
 export type RouteSelectSheetHandle = BottomSheet;
+
+// App.tsx가 '현재 시트 크기가 몇 %인지' 판단할 때 같이 써야 해서 밖으로 내보낸다.
+// 스냅 지점을 촘촘하게 둬서 자유롭게 조절하는 느낌을 준다.
+// 가장 작은 지점을 화면의 20%(1/5)로 잡아서, 그보다 더 아래로 끌면
+// enablePanDownToClose에 의해 시트가 자동으로 닫히도록 한다.
+export const ROUTE_SHEET_SNAP_POINTS = [
+  '20%', '25%', '45%', '35%', '40%', '30%', '50%', '55%', '60%', '65%', '70%', '75%', '80%', '85%', '88.15%',
+];
 
 type RouteSelectSheetProps = {
   routes: string[];
@@ -67,17 +75,52 @@ function RouteButton({
  */
 const RouteSelectSheet = forwardRef<RouteSelectSheetHandle, RouteSelectSheetProps>(
   ({ routes, selectedRoutes, onToggleRoute, onChangeIndex, favorites, onToggleFavorite }, ref) => {
-    // 스냅 지점을 촘촘하게 둬서 자유롭게 조절하는 느낌을 준다.
-    // 가장 작은 지점을 화면의 20%(1/5)로 잡아서, 그보다 더 아래로 끌면
-    // enablePanDownToClose에 의해 시트가 자동으로 닫히도록 한다.
-    const snapPoints = useMemo(
-      () => ['20%', '25%', '45%', '35%', '40%', '30%', '50%', '55%', '60%', '65%', '70%', '75%', '80%', '85%', '88.15%'],
-      []
-    );
+    const snapPoints = useMemo(() => ROUTE_SHEET_SNAP_POINTS, []);
+    const flatListRef = useRef<BottomSheetFlatListMethods>(null);
+    // 직전 index를 기억해뒀다가, '닫힘(-1) → 열림'으로 바뀌는 순간(재오픈)만 감지하기 위함.
+    const prevIndexRef = useRef(-1);
 
     const favoriteRoutes = useMemo(
       () => routes.filter((routeNo) => favorites.includes(routeNo)),
       [routes, favorites]
+    );
+
+    // 시트가 닫혀있다가 다시 열릴 때, 이미 선택된 노선이 있으면 그 위치로 스크롤해서 보여준다.
+    const handleChange = useCallback(
+      (index: number) => {
+        const wasClosed = prevIndexRef.current === -1;
+        prevIndexRef.current = index;
+        onChangeIndex?.(index);
+
+        if (wasClosed && index >= 0 && selectedRoutes.length > 0) {
+          const targetIndex = routes.indexOf(selectedRoutes[0]);
+          if (targetIndex >= 0) {
+            // 시트 애니메이션/레이아웃이 안정되길 살짝 기다린 뒤 스크롤한다.
+            setTimeout(() => {
+              flatListRef.current?.scrollToIndex({
+                index: targetIndex,
+                animated: true,
+                viewPosition: 0.3,
+              });
+            }, 150);
+          }
+        }
+      },
+      [onChangeIndex, routes, selectedRoutes]
+    );
+
+    const handleScrollToIndexFailed = useCallback(
+      (info: { index: number }) => {
+        // 아직 측정 안 된 항목으로 스크롤하려 하면 실패할 수 있다 - 잠깐 기다렸다가 재시도.
+        setTimeout(() => {
+          flatListRef.current?.scrollToIndex({
+            index: info.index,
+            animated: true,
+            viewPosition: 0.3,
+          });
+        }, 300);
+      },
+      []
     );
 
     return (
@@ -87,14 +130,16 @@ const RouteSelectSheet = forwardRef<RouteSelectSheetHandle, RouteSelectSheetProp
         snapPoints={snapPoints}
         enablePanDownToClose
         enableDynamicSizing={false}
-        onChange={onChangeIndex}
+        onChange={handleChange}
       >
         <BottomSheetFlatList
+          ref={flatListRef}
           data={routes}
           keyExtractor={(item) => item}
           numColumns={3}
           columnWrapperStyle={styles.row}
           contentContainerStyle={styles.listContent}
+          onScrollToIndexFailed={handleScrollToIndexFailed}
           ListHeaderComponent={
             favoriteRoutes.length > 0 ? (
               <>
