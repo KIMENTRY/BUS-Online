@@ -12,11 +12,13 @@ import MapFloatingControls from './components/MapFloatingControls';
 import BottomTabBar, { TabKey } from './components/BottomTabBar';
 import RouteSelectSheet, { ROUTE_SHEET_SNAP_POINTS } from './components/RouteSelectSheet';
 import RealtimeRefreshButton from './components/RealtimeRefreshButton';
+import SelectedRouteChips from './components/SelectedRouteChips';
 import { useCurrentLocation } from './hooks/useCurrentLocation';
 import { useFavoriteRoutes } from './hooks/useFavoriteRoutes';
 import { getSortedRouteNumbers } from './data/routeRegistry';
 import { fetchBuses, fetchBusRoutes } from './services/busApi';
-import { BusMarker, BusRoute } from './types/bus';
+import { BusMarker, BusRoute, RouteLabelMarker } from './types/bus';
+import { MAX_COMPARED_ROUTES, getRouteColorPair } from './constants/routeColors';
 
 // 노선 관리 파일에서 정렬된 노선 번호 목록을 한 번만 계산해서 재사용한다.
 const SORTED_ROUTE_NUMBERS = getSortedRouteNumbers();
@@ -28,11 +30,13 @@ const REALTIME_POLL_INTERVAL_MS = 7000;
 // App은 상단/하단 인터페이스, 바텀시트, 탭 상태를 다루고,
 // 실제 지도 렌더링은 AppMapView가 전담한다.
 //
-// 노선 선택은 지금은 단일 선택으로 동작하지만(같은 항목을 다시 누르면 해제),
-// 상태를 string[]로 두어 나중에 다중 선택으로 바꿀 때 로직만 교체하면 되도록 해뒀다.
+// 노선 선택은 탭마다 다르게 동작한다.
+// - 실시간 위치 조회: 단일 선택 (같은 항목을 다시 누르면 해제)
+// - 노선 경로 조회: 다중 선택, 최대 3개까지 (MAX_COMPARED_ROUTES). 선택 순서대로
+//   색상이 배정되고, 상행/하행이 서로 다른 색으로 지도에 그려진다.
 //
-// 노선을 선택하면 바텀시트를 닫고, 곧바로 해당 탭에 맞는 데이터(실시간 위치/노선 경로)를
-// API로 가져와서 지도에 반영한다.
+// 노선을 선택하면 바텀시트를 닫거나 40%로 줄이고, 곧바로 해당 탭에 맞는 데이터
+// (실시간 위치/노선 경로)를 API로 가져와서 지도에 반영한다.
 
 function AppContent() {
   const mapRef = useRef<AppMapViewHandle>(null);
@@ -46,6 +50,7 @@ function AppContent() {
   const [selectedPathRoutes, setSelectedPathRoutes] = useState<string[]>([]);
   const [realtimeBuses, setRealtimeBuses] = useState<BusMarker[]>([]);
   const [routePolylines, setRoutePolylines] = useState<BusRoute[]>([]);
+  const [routeLabels, setRouteLabels] = useState<RouteLabelMarker[]>([]);
 
   const { getCurrentLocation, errorMessage } = useCurrentLocation();
   const { favorites, toggleFavorite } = useFavoriteRoutes();
@@ -129,20 +134,100 @@ function AppContent() {
     setRealtimeBuses(buses);
   };
 
-  const handleTogglePathRoute = async (routeNo: string) => {
-    const isDeselecting = selectedPathRoutes.includes(routeNo);
-    const next = isDeselecting ? [] : [routeNo];
-    setSelectedPathRoutes(next);
+  // 노선 경로 비교는 최대 3개까지 다중 선택. 이미 선택된 걸 누르면 해제, 아니면 추가한다.
+  // 실제 데이터 조회/색상 배정은 아래 useEffect가 selectedPathRoutes 변화를 보고 한번에 처리한다.
+  const handleTogglePathRoute = (routeNo: string) => {
+    const isSelected = selectedPathRoutes.includes(routeNo);
 
-    if (isDeselecting) {
-      setRoutePolylines([]);
+    if (isSelected) {
+      setSelectedPathRoutes((prev) => prev.filter((r) => r !== routeNo));
       return;
     }
 
+    if (selectedPathRoutes.length >= MAX_COMPARED_ROUTES) {
+      Alert.alert(
+        '최대 3개까지 비교할 수 있습니다',
+        '다른 노선을 비교하려면 먼저 하나를 해제해주세요.'
+      );
+      return;
+    }
+
+    setSelectedPathRoutes((prev) => [...prev, routeNo]);
     collapseSheetAfterSelection();
-    const routes = await fetchBusRoutes(routeNo);
-    setRoutePolylines(routes);
   };
+
+  // 노선 경로 비교: 선택된 노선 목록(selectedPathRoutes)이 바뀔 때마다
+  // 전부 다시 조회해서, 선택 순서에 따라 색상을 배정하고 기점/회차지/종점 라벨을 만든다.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPathRoutes() {
+      if (selectedPathRoutes.length === 0) {
+        setRoutePolylines([]);
+        setRouteLabels([]);
+        return;
+      }
+
+      const results = await Promise.all(
+        selectedPathRoutes.map((routeNo) => fetchBusRoutes(routeNo))
+      );
+
+      if (cancelled) return;
+
+      const nextPolylines: BusRoute[] = [];
+      const nextLabels: RouteLabelMarker[] = [];
+
+      selectedPathRoutes.forEach((routeNo, selectionIndex) => {
+        const colors = getRouteColorPair(selectionIndex);
+        const segments = results[selectionIndex];
+
+        segments.forEach((segment) => {
+          const isUpDirection = segment.id.endsWith('-dir1');
+          nextPolylines.push({
+            ...segment,
+            color: isUpDirection ? colors.up : colors.down,
+          });
+        });
+
+        // 기점: 상행(dir1) 시작점 / 회차지: 상행 끝점 / 종점: 하행(dir2) 끝점.
+        const upSegment = segments.find((s) => s.id.endsWith('-dir1'));
+        const downSegment = segments.find((s) => s.id.endsWith('-dir2'));
+
+        if (upSegment && upSegment.coordinates.length > 0) {
+          nextLabels.push({
+            id: `${routeNo}-origin`,
+            routeNo,
+            latitude: upSegment.coordinates[0].latitude,
+            longitude: upSegment.coordinates[0].longitude,
+          });
+          nextLabels.push({
+            id: `${routeNo}-turnaround`,
+            routeNo,
+            latitude: upSegment.coordinates[upSegment.coordinates.length - 1].latitude,
+            longitude: upSegment.coordinates[upSegment.coordinates.length - 1].longitude,
+          });
+        }
+
+        if (downSegment && downSegment.coordinates.length > 0) {
+          nextLabels.push({
+            id: `${routeNo}-destination`,
+            routeNo,
+            latitude: downSegment.coordinates[downSegment.coordinates.length - 1].latitude,
+            longitude: downSegment.coordinates[downSegment.coordinates.length - 1].longitude,
+          });
+        }
+      });
+
+      setRoutePolylines(nextPolylines);
+      setRouteLabels(nextLabels);
+    }
+
+    loadPathRoutes();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPathRoutes]);
 
   const handlePressRefresh = async () => {
     if (selectedRealtimeRoutes.length === 0) return;
@@ -176,9 +261,18 @@ function AppContent() {
         onHeadingChange={setHeading}
         buses={realtimeBuses}
         routes={routePolylines}
+        routeLabels={routeLabels}
       />
 
       <TopBar activeTab={activeTab} onPressRefresh={handlePressRefresh} />
+
+      {/* 노선 경로 비교 중이면 검색창 아래에 선택된 노선(색상 포함) 칩을 보여준다. */}
+      <SelectedRouteChips
+        routes={selectedPathRoutes.map((routeNo, index) => ({
+          routeNo,
+          colors: getRouteColorPair(index),
+        }))}
+      />
 
       {/* 실시간 버스 위치 기능이 켜져있으면(노선 선택됨) 검색창 아래 우측에 원형 새로고침 버튼을 보여준다. */}
       {selectedRealtimeRoutes.length > 0 && (

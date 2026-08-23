@@ -1,8 +1,8 @@
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import RNMapView, { Marker, Polyline, Region } from 'react-native-maps';
 
-import { BusMarker, BusRoute } from '../types/bus';
+import { BusMarker, BusRoute, RouteLabelMarker } from '../types/bus';
 
 /**
  * 진주시 중심 좌표 (진주시청 인근).
@@ -26,10 +26,12 @@ export type AppMapViewHandle = {
 type AppMapViewProps = {
   /** 사용자의 현재 위치(파란 점)를 지도에 표시할지 여부. 권한 요청은 이 컴포넌트가 하지 않는다. */
   showsUserLocation?: boolean;
-  /** 향후 진주시 버스 API 연동 시 전달될 실시간 버스 목록. 현재 단계에서는 비어있다. */
+  /** 실시간 버스 위치 목록. */
   buses?: BusMarker[];
-  /** 향후 노선 경로(Polyline) 데이터. 현재 단계에서는 비어있다. */
+  /** 노선 경로(Polyline) 데이터. route.color가 있으면 그 색으로, 없으면 기본색으로 그린다. */
   routes?: BusRoute[];
+  /** 기점/회차지/종점 등에 노선 번호를 표시하는 라벨 마커. */
+  routeLabels?: RouteLabelMarker[];
   /** 지도가 회전할 때(카메라 heading 변경) 호출된다. 나침반 UI 표시용. */
   onHeadingChange?: (heading: number) => void;
 };
@@ -38,11 +40,11 @@ type AppMapViewProps = {
  * 지도 렌더링만 담당하는 컴포넌트.
  *
  * - 버스 API 호출 로직을 포함하지 않는다 (services/busApi.ts 에서 담당).
- * - buses / routes props로 데이터를 받아 그리기만 한다.
+ * - buses / routes / routeLabels props로 데이터를 받아 그리기만 한다.
  * - 현재 위치 표시 여부와 권한 요청은 상위 컴포넌트(App)에서 제어한다.
  */
 const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
-  ({ showsUserLocation = false, buses = [], routes = [], onHeadingChange }, ref) => {
+  ({ showsUserLocation = false, buses = [], routes = [], routeLabels = [], onHeadingChange }, ref) => {
     const mapRef = useRef<RNMapView>(null);
 
     useImperativeHandle(ref, () => ({
@@ -78,7 +80,7 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
         pitchEnabled
         onRegionChangeComplete={handleRegionChangeComplete}
       >
-        {/* 향후 실시간 버스 마커 표시 영역. 현재 단계에서는 buses가 항상 비어있다. */}
+        {/* 실시간 버스 마커 */}
         {buses.map((bus) => (
           <Marker
             key={bus.id}
@@ -89,14 +91,27 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
           />
         ))}
 
-        {/* 향후 노선 경로 표시 영역. 현재 단계에서는 routes가 항상 비어있다. */}
+        {/* 노선 경로. route.color가 있으면 노선/방향별 색상을 그대로 사용한다. */}
         {routes.map((route) => (
           <Polyline
             key={route.id}
             coordinates={route.coordinates}
             strokeWidth={4}
-            strokeColor="#2563eb"
+            strokeColor={route.color ?? '#2563eb'}
           />
+        ))}
+
+        {/* 기점/회차지/종점 등에 노선 번호를 보여주는 라벨 배지 */}
+        {routeLabels.map((label) => (
+          <Marker
+            key={label.id}
+            coordinate={{ latitude: label.latitude, longitude: label.longitude }}
+            anchor={{ x: 0.5, y: 0.5 }}
+          >
+            <View style={styles.routeLabelBadge}>
+              <Text style={styles.routeLabelText}>{label.routeNo}</Text>
+            </View>
+          </Marker>
         ))}
       </RNMapView>
     );
@@ -114,5 +129,18 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+  },
+  routeLabelBadge: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#111827',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  routeLabelText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#111827',
   },
 });

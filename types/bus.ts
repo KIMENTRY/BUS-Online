@@ -30,6 +30,16 @@ export type BusRoute = {
   id: string;
   routeNo: string;
   coordinates: BusRouteCoordinate[];
+  /** 이 선의 색상. 여러 노선을 비교할 때 노선별/방향별로 다르게 지정한다. */
+  color?: string;
+};
+
+/** 지도 위 기점/회차지/종점 등에 노선 번호를 표시하는 라벨 마커 */
+export type RouteLabelMarker = {
+  id: string;
+  routeNo: string;
+  latitude: number;
+  longitude: number;
 };
 
 /** 정류장 자체 정보. 여러 노선이 같은 정류장을 공유할 수 있다. */
