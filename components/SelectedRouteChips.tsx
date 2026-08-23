@@ -36,13 +36,18 @@ export default function SelectedRouteChips({ routes }: SelectedRouteChipsProps) 
   );
 }
 
+// 원형 새로고침 버튼(RealtimeRefreshButton)이 오른쪽 끝(right:16, 폭 44)에 뜰 수 있어서,
+// 칩이 거기까지 늘어나 겹치지 않도록 오른쪽에 항상 여유 공간을 남겨둔다.
+const REFRESH_BUTTON_RESERVED_SPACE = 76;
+
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
     left: 16,
-    right: 16,
+    right: REFRESH_BUTTON_RESERVED_SPACE,
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
+    gap: 8,
   },
   chip: {
     backgroundColor: '#ffffff',

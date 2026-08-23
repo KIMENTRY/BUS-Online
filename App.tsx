@@ -19,12 +19,13 @@ import { getSortedRouteNumbers } from './data/routeRegistry';
 import { fetchBuses, fetchBusRoutes } from './services/busApi';
 import { BusMarker, BusRoute, RouteLabelMarker } from './types/bus';
 import { MAX_COMPARED_ROUTES, getRouteColorPair } from './constants/routeColors';
+import { spreadOverlappingLabels } from './utils/spreadMapLabels';
 
 // 노선 관리 파일에서 정렬된 노선 번호 목록을 한 번만 계산해서 재사용한다.
 const SORTED_ROUTE_NUMBERS = getSortedRouteNumbers();
 
 // 실시간 위치 자동 갱신 주기 (5~10초 범위 중간값).
-const REALTIME_POLL_INTERVAL_MS = 7000;
+const REALTIME_POLL_INTERVAL_MS = 5000;
 
 // 화면 UI(App)와 지도 UI(components/MapView)를 분리했다.
 // App은 상단/하단 인터페이스, 바텀시트, 탭 상태를 다루고,
@@ -174,7 +175,8 @@ function AppContent() {
 
       if (cancelled) return;
 
-      const nextPolylines: BusRoute[] = [];
+      const nextDownPolylines: BusRoute[] = [];
+      const nextUpPolylines: BusRoute[] = [];
       const nextLabels: RouteLabelMarker[] = [];
 
       selectedPathRoutes.forEach((routeNo, selectionIndex) => {
@@ -183,19 +185,26 @@ function AppContent() {
 
         segments.forEach((segment) => {
           const isUpDirection = segment.id.endsWith('-dir1');
-          nextPolylines.push({
+          const colored: BusRoute = {
             ...segment,
             color: isUpDirection ? colors.up : colors.down,
-          });
+          };
+          // 상행이 항상 위에 그려지도록, 하행을 먼저 쌓고 상행을 나중에 쌓는다
+          // (지도 오버레이는 나중에 그려진 게 위에 보인다).
+          if (isUpDirection) {
+            nextUpPolylines.push(colored);
+          } else {
+            nextDownPolylines.push(colored);
+          }
         });
 
-        // 기점: 상행(dir1) 시작점 / 회차지: 상행 끝점 / 종점: 하행(dir2) 끝점.
+        // 노선의 물리적인 끝은 두 곳뿐이다: 기점/종점(같은 차고지인 경우가 많음)과 회차지.
+        // 상행 시작점 = 기점/종점, 상행 끝점 = 회차지로 보고 라벨 2개만 만든다.
         const upSegment = segments.find((s) => s.id.endsWith('-dir1'));
-        const downSegment = segments.find((s) => s.id.endsWith('-dir2'));
 
         if (upSegment && upSegment.coordinates.length > 0) {
           nextLabels.push({
-            id: `${routeNo}-origin`,
+            id: `${routeNo}-terminal`,
             routeNo,
             latitude: upSegment.coordinates[0].latitude,
             longitude: upSegment.coordinates[0].longitude,
@@ -207,19 +216,11 @@ function AppContent() {
             longitude: upSegment.coordinates[upSegment.coordinates.length - 1].longitude,
           });
         }
-
-        if (downSegment && downSegment.coordinates.length > 0) {
-          nextLabels.push({
-            id: `${routeNo}-destination`,
-            routeNo,
-            latitude: downSegment.coordinates[downSegment.coordinates.length - 1].latitude,
-            longitude: downSegment.coordinates[downSegment.coordinates.length - 1].longitude,
-          });
-        }
       });
 
-      setRoutePolylines(nextPolylines);
-      setRouteLabels(nextLabels);
+      setRoutePolylines([...nextDownPolylines, ...nextUpPolylines]);
+      // 여러 노선이 같은 기점/회차지를 공유하면 라벨이 겹치니, 겹치는 것들은 살짝 펼쳐서 그린다.
+      setRouteLabels(spreadOverlappingLabels(nextLabels));
     }
 
     loadPathRoutes();

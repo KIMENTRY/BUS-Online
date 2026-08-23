@@ -107,9 +107,14 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
             key={label.id}
             coordinate={{ latitude: label.latitude, longitude: label.longitude }}
             anchor={{ x: 0.5, y: 0.5 }}
+            // 커스텀 View를 마커로 쓸 때 크기가 측정되기 전에 스냅샷이 찍히면
+            // 위치가 틀어지거나 아예 안 보일 수 있다. 계속 추적하게 해서 이를 방지한다.
+            tracksViewChanges
           >
             <View style={styles.routeLabelBadge}>
-              <Text style={styles.routeLabelText}>{label.routeNo}</Text>
+              <Text style={styles.routeLabelText} numberOfLines={1}>
+                {label.routeNo}
+              </Text>
             </View>
           </Marker>
         ))}
@@ -131,12 +136,15 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   routeLabelBadge: {
+    minWidth: 36,
+    height: 26,
     backgroundColor: '#ffffff',
     borderWidth: 1.5,
     borderColor: '#111827',
     borderRadius: 14,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   routeLabelText: {
     fontSize: 13,
