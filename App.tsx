@@ -15,7 +15,7 @@ import RealtimeRefreshButton from './components/RealtimeRefreshButton';
 import SelectedRouteChips from './components/SelectedRouteChips';
 import { useCurrentLocation } from './hooks/useCurrentLocation';
 import { useFavoriteRoutes } from './hooks/useFavoriteRoutes';
-import { getSortedRouteNumbers } from './data/routeRegistry';
+import { getSortedRouteNumbers, getRouteInfo } from './data/routeRegistry';
 import { fetchBuses, fetchBusRoutes } from './services/busApi';
 import { BusMarker, BusRoute, RouteLabelMarker } from './types/bus';
 import { MAX_COMPARED_ROUTES, getRouteColorPair } from './constants/routeColors';
@@ -158,7 +158,7 @@ function AppContent() {
   };
 
   // 노선 경로 비교: 선택된 노선 목록(selectedPathRoutes)이 바뀔 때마다
-  // 전부 다시 조회해서, 선택 순서에 따라 색상을 배정하고 기점/회차지/종점 라벨을 만든다.
+  // 전부 다시 조회해서, 선택 순서에 따라 색상을 배정하고 기점/회차지 라벨을 만든다.
   useEffect(() => {
     let cancelled = false;
 
@@ -183,38 +183,49 @@ function AppContent() {
         const colors = getRouteColorPair(selectionIndex);
         const segments = results[selectionIndex];
 
-        segments.forEach((segment) => {
-          const isUpDirection = segment.id.endsWith('-dir1');
+        // API가 방향(drct)을 항상 "1"(상행)/"2"(하행)로 주지 않을 수 있다 - 순환 노선은
+        // 하행(dir2)만 오는 경우가 있는 것으로 보인다. 그래서 "dir1이 무조건 있다"고
+        // 가정하지 않고, 실제로 존재하는 방향 중 첫 번째를 "주 방향(상행 색상)"으로,
+        // 나머지를 "보조 방향(하행 색상)"으로 다룬다.
+        const sortedSegments = [...segments].sort((a, b) => a.id.localeCompare(b.id));
+
+        sortedSegments.forEach((segment, segmentIndex) => {
+          const isPrimaryDirection = segmentIndex === 0;
           const colored: BusRoute = {
             ...segment,
-            color: isUpDirection ? colors.up : colors.down,
+            color: isPrimaryDirection ? colors.up : colors.down,
           };
-          // 상행이 항상 위에 그려지도록, 하행을 먼저 쌓고 상행을 나중에 쌓는다
+          // 주 방향(상행)이 항상 위에 그려지도록, 보조 방향을 먼저 쌓고 주 방향을 나중에 쌓는다
           // (지도 오버레이는 나중에 그려진 게 위에 보인다).
-          if (isUpDirection) {
+          if (isPrimaryDirection) {
             nextUpPolylines.push(colored);
           } else {
             nextDownPolylines.push(colored);
           }
         });
 
-        // 노선의 물리적인 끝은 두 곳뿐이다: 기점/종점(같은 차고지인 경우가 많음)과 회차지.
-        // 상행 시작점 = 기점/종점, 상행 끝점 = 회차지로 보고 라벨 2개만 만든다.
-        const upSegment = segments.find((s) => s.id.endsWith('-dir1'));
+        // 순환 노선은 왕복이 아니라 한 바퀴 도는 구조라 "회차지"라는 개념이 없다
+        // (진주시 API에서도 순환 노선은 회차지명이 항상 비어있다).
+        // 그래서 순환 노선은 기점/종점 라벨 하나만 찍고, 일반 노선만 회차지 라벨을 추가한다.
+        const isCircularRoute = getRouteInfo(routeNo)?.routeType === '순환';
+        const primarySegment = sortedSegments[0];
 
-        if (upSegment && upSegment.coordinates.length > 0) {
+        if (primarySegment && primarySegment.coordinates.length > 0) {
           nextLabels.push({
             id: `${routeNo}-terminal`,
             routeNo,
-            latitude: upSegment.coordinates[0].latitude,
-            longitude: upSegment.coordinates[0].longitude,
+            latitude: primarySegment.coordinates[0].latitude,
+            longitude: primarySegment.coordinates[0].longitude,
           });
-          nextLabels.push({
-            id: `${routeNo}-turnaround`,
-            routeNo,
-            latitude: upSegment.coordinates[upSegment.coordinates.length - 1].latitude,
-            longitude: upSegment.coordinates[upSegment.coordinates.length - 1].longitude,
-          });
+
+          if (!isCircularRoute) {
+            nextLabels.push({
+              id: `${routeNo}-turnaround`,
+              routeNo,
+              latitude: primarySegment.coordinates[primarySegment.coordinates.length - 1].latitude,
+              longitude: primarySegment.coordinates[primarySegment.coordinates.length - 1].longitude,
+            });
+          }
         }
       });
 

@@ -94,14 +94,23 @@ const RouteSelectSheet = forwardRef<RouteSelectSheetHandle, RouteSelectSheetProp
 
         if (wasClosed && index >= 0 && selectedRoutes.length > 0) {
           const targetIndex = routes.indexOf(selectedRoutes[0]);
-          if (targetIndex >= 0) {
+          const routesLength = routes.length;
+
+          // 범위를 벗어난 인덱스로 스크롤하면 크래시(Invariant Violation)가 나므로 미리 확인한다.
+          if (targetIndex >= 0 && targetIndex < routesLength) {
             // 시트 애니메이션/레이아웃이 안정되길 살짝 기다린 뒤 스크롤한다.
             setTimeout(() => {
-              flatListRef.current?.scrollToIndex({
-                index: targetIndex,
-                animated: true,
-                viewPosition: 0.3,
-              });
+              try {
+                if (targetIndex < routesLength) {
+                  flatListRef.current?.scrollToIndex({
+                    index: targetIndex,
+                    animated: true,
+                    viewPosition: 0.3,
+                  });
+                }
+              } catch {
+                // 그 사이 목록이 바뀌었거나 레이아웃이 아직 안 잡혔으면 조용히 무시한다.
+              }
             }, 150);
           }
         }
@@ -111,16 +120,24 @@ const RouteSelectSheet = forwardRef<RouteSelectSheetHandle, RouteSelectSheetProp
 
     const handleScrollToIndexFailed = useCallback(
       (info: { index: number }) => {
-        // 아직 측정 안 된 항목으로 스크롤하려 하면 실패할 수 있다 - 잠깐 기다렸다가 재시도.
+        // 아직 측정 안 된 항목으로 스크롤하려 하면 실패할 수 있다 - 범위 안일 때만 재시도한다.
+        if (info.index >= routes.length) return;
+
         setTimeout(() => {
-          flatListRef.current?.scrollToIndex({
-            index: info.index,
-            animated: true,
-            viewPosition: 0.3,
-          });
+          try {
+            if (info.index < routes.length) {
+              flatListRef.current?.scrollToIndex({
+                index: info.index,
+                animated: true,
+                viewPosition: 0.3,
+              });
+            }
+          } catch {
+            // 재시도도 실패하면 스크롤은 포기하고 시트는 정상적으로 계속 쓸 수 있게 둔다.
+          }
         }, 300);
       },
-      []
+      [routes]
     );
 
     return (

@@ -1,4 +1,4 @@
-import React, { forwardRef, useImperativeHandle, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import RNMapView, { Marker, Polyline, Region } from 'react-native-maps';
 
@@ -34,7 +34,45 @@ type AppMapViewProps = {
   routeLabels?: RouteLabelMarker[];
   /** 지도가 회전할 때(카메라 heading 변경) 호출된다. 나침반 UI 표시용. */
   onHeadingChange?: (heading: number) => void;
+  /** 지도 영역(줌 레벨 포함)이 바뀔 때마다 호출된다. 라벨 간격을 줌에 맞게 조정하는 데 쓴다. */
+  onRegionChange?: (region: Region) => void;
 };
+
+/**
+ * 기점/회차지/종점 라벨 배지 하나.
+ *
+ * react-native-maps에서 커스텀 View를 마커로 쓰면, 뷰 크기가 측정되기 전에
+ * 스냅샷을 찍어버려서 위치가 틀어지거나 아예 안 보이는 경우가 있다.
+ * 그렇다고 tracksViewChanges를 계속 true로 켜두면, 다른 마커(실시간 버스 등)가
+ * 자주 갱신될 때마다 이 마커들도 매번 다시 스냅샷을 찍게 되어 - 특히 릴리스 빌드에서 -
+ * 렌더링이 밀리거나 크래시로 이어질 수 있다.
+ * 그래서 "내용이 바뀐 직후 잠깐만 추적하고, 자리 잡으면 추적을 끈다" 방식으로 절충한다.
+ */
+function RouteLabelBadgeMarker({ label }: { label: RouteLabelMarker }) {
+  const [tracksViewChanges, setTracksViewChanges] = useState(true);
+
+  useEffect(() => {
+    setTracksViewChanges(true);
+    const timer = setTimeout(() => setTracksViewChanges(false), 300);
+    return () => clearTimeout(timer);
+    // 좌표나 번호가 실제로 바뀔 때만 다시 짧게 추적한다.
+  }, [label.routeNo, label.latitude, label.longitude]);
+
+  return (
+    <Marker
+      coordinate={{ latitude: label.latitude, longitude: label.longitude }}
+      anchor={{ x: 0.5, y: 0.5 }}
+      tracksViewChanges={tracksViewChanges}
+      zIndex={10}
+    >
+      <View style={styles.routeLabelBadge}>
+        <Text style={styles.routeLabelText} numberOfLines={1}>
+          {label.routeNo}
+        </Text>
+      </View>
+    </Marker>
+  );
+}
 
 /**
  * 지도 렌더링만 담당하는 컴포넌트.
@@ -44,7 +82,17 @@ type AppMapViewProps = {
  * - 현재 위치 표시 여부와 권한 요청은 상위 컴포넌트(App)에서 제어한다.
  */
 const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
-  ({ showsUserLocation = false, buses = [], routes = [], routeLabels = [], onHeadingChange }, ref) => {
+  (
+    {
+      showsUserLocation = false,
+      buses = [],
+      routes = [],
+      routeLabels = [],
+      onHeadingChange,
+      onRegionChange,
+    },
+    ref
+  ) => {
     const mapRef = useRef<RNMapView>(null);
 
     useImperativeHandle(ref, () => ({
@@ -56,7 +104,9 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
       },
     }));
 
-    const handleRegionChangeComplete = () => {
+    const handleRegionChangeComplete = (region: Region) => {
+      onRegionChange?.(region);
+
       if (!onHeadingChange) return;
       mapRef.current
         ?.getCamera()
@@ -88,6 +138,7 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
             title={`${bus.routeNo}번`}
             rotation={bus.heading ?? 0}
             anchor={{ x: 0.5, y: 0.5 }}
+            zIndex={1}
           />
         ))}
 
@@ -101,22 +152,9 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
           />
         ))}
 
-        {/* 기점/회차지/종점 등에 노선 번호를 보여주는 라벨 배지 */}
+        {/* 기점/회차지/종점 등에 노선 번호를 보여주는 라벨 배지. 항상 맨 위에 오도록 zIndex를 높게 둔다. */}
         {routeLabels.map((label) => (
-          <Marker
-            key={label.id}
-            coordinate={{ latitude: label.latitude, longitude: label.longitude }}
-            anchor={{ x: 0.5, y: 0.5 }}
-            // 커스텀 View를 마커로 쓸 때 크기가 측정되기 전에 스냅샷이 찍히면
-            // 위치가 틀어지거나 아예 안 보일 수 있다. 계속 추적하게 해서 이를 방지한다.
-            tracksViewChanges
-          >
-            <View style={styles.routeLabelBadge}>
-              <Text style={styles.routeLabelText} numberOfLines={1}>
-                {label.routeNo}
-              </Text>
-            </View>
-          </Marker>
+          <RouteLabelBadgeMarker key={label.id} label={label} />
         ))}
       </RNMapView>
     );
