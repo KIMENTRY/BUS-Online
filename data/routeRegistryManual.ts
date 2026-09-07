@@ -12,6 +12,12 @@ import { RouteManualInfo } from '../types/bus';
 /**
  * 구조를 보여주기 위해 두 노선(10, 150)은 모든 필드를 예시로 채워뒀다.
  * 실제 데이터로 교체하거나, 이 형태를 참고해서 나머지 노선도 채우면 된다.
+ *
+ * 300, 301, 300-1, 301-1은 순환 노선이라 경로 데이터만으로는 회차지를 정확히
+ * 못 찾아서 manualTurnaround로 직접 좌표를 지정해뒀다.
+ * 지금 넣은 좌표는 진주혁신도시(충무공동) 일대의 대략적인 근사치다 - 정확하지 않으니
+ * 카카오맵/구글맵에서 LH8단지/LH9단지, 중흥센트럴시티를 검색해서 실제 좌표로 꼭 바꿔주세요
+ * (지도 앱에서 위치를 길게 누르면 좌표가 뜬다).
  */
 export const ROUTE_REGISTRY_MANUAL: RouteManualInfo[] = [
   {
@@ -48,5 +54,54 @@ export const ROUTE_REGISTRY_MANUAL: RouteManualInfo[] = [
     segmentDurations: [
       { fromStopId: 'stop-jinju-station', toStopId: 'stop-city-hall', averageSeconds: 420 },
     ],
+  },
+  // --- 아래부터 300번대 순환 노선 회차지 수동 지정 (좌표는 근사치, 꼭 확인 후 교체) ---
+  {
+    routeNo: '300',
+    operator: { name: '' },
+    vehicles: [],
+    routeStops: [],
+    dispatchTimes: [],
+    firstDeparture: '',
+    lastDeparture: '',
+    segmentDurations: [],
+    // TODO: 정확한 LH8/LH9단지 좌표로 교체
+    manualTurnaround: { latitude: 35.17043, longitude: 128.14625 },
+  },
+  {
+    routeNo: '301',
+    operator: { name: '' },
+    vehicles: [],
+    routeStops: [],
+    dispatchTimes: [],
+    firstDeparture: '',
+    lastDeparture: '',
+    segmentDurations: [],
+    // TODO: 정확한 LH8/LH9단지 좌표로 교체
+    manualTurnaround: { latitude: 35.17043, longitude: 128.14625 },
+  },
+  {
+    routeNo: '300-1',
+    operator: { name: '' },
+    vehicles: [],
+    routeStops: [],
+    dispatchTimes: [],
+    firstDeparture: '',
+    lastDeparture: '',
+    segmentDurations: [],
+    // TODO: 정확한 중흥센트럴시티 좌표로 교체
+    manualTurnaround: { latitude: 35.17343, longitude: 128.1442 },
+  },
+  {
+    routeNo: '301-1',
+    operator: { name: '' },
+    vehicles: [],
+    routeStops: [],
+    dispatchTimes: [],
+    firstDeparture: '',
+    lastDeparture: '',
+    segmentDurations: [],
+    // TODO: 정확한 중흥센트럴시티 좌표로 교체
+    manualTurnaround: { latitude: 35.17375, longitude: 128.14419 },
   },
 ];

@@ -12,11 +12,18 @@ export type RouteColorPair = {
 export const MAX_COMPARED_ROUTES = 3;
 
 export const ROUTE_COLOR_PALETTE: RouteColorPair[] = [
-  { up: '#DC2626', down: '#e9830e' }, // 제 1노선
-  { up: '#90f50b', down: '#29ffbf' }, // 제 2노선
-  { up: '#3d7aff', down: '#7918e9' }, // 제 3노선
+  { up: '#DC2626', down: '#00ffdd' },
+  { up: '#ff7b00', down: '#002fff' },
+  { up: '#ffe600', down: '#5900ff' },
 ];
 
 export function getRouteColorPair(selectionIndex: number): RouteColorPair {
   return ROUTE_COLOR_PALETTE[selectionIndex % ROUTE_COLOR_PALETTE.length];
 }
+
+/**
+ * '실시간 위치 조회' 전용 색상 쌍. '노선 경로 조회'의 ROUTE_COLOR_PALETTE와
+ * 겹치지 않는 별도 색상을 써서, 두 기능을 동시에 쓸 때 어떤 선이 어느 기능 것인지
+ * 구분할 수 있게 한다.
+ */
+export const REALTIME_ROUTE_COLORS: RouteColorPair = { up: '#dab1b1', down: '#6b3a3a' };

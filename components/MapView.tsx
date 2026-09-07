@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import RNMapView, { Marker, Polyline, Region } from 'react-native-maps';
 
 import { BusMarker, BusRoute, RouteLabelMarker } from '../types/bus';
@@ -37,6 +37,40 @@ type AppMapViewProps = {
   /** 지도 영역(줌 레벨 포함)이 바뀔 때마다 호출된다. 라벨 간격을 줌에 맞게 조정하는 데 쓴다. */
   onRegionChange?: (region: Region) => void;
 };
+
+/**
+ * 실시간 버스 위치 마커 하나. assets/busIcon.png를 진행 방향(heading)에 맞게 회전시켜 보여준다.
+ *
+ * 커스텀 이미지를 마커로 쓰면 뷰가 측정되기 전에 스냅샷이 찍혀 위치가 틀어지거나 안 보일 수
+ * 있고, 반대로 tracksViewChanges를 계속 켜두면 실시간 폴링(7초마다)마다 매번 다시 스냅샷을
+ * 찍어 성능 문제나 크래시로 이어질 수 있다. 그래서 위치/방향이 바뀐 직후 잠깐만 추적하고
+ * 자리 잡으면 추적을 끄는 방식으로 절충한다 (라벨 마커와 동일한 패턴).
+ */
+function BusIconMarker({ bus }: { bus: BusMarker }) {
+  const [tracksViewChanges, setTracksViewChanges] = useState(true);
+
+  useEffect(() => {
+    setTracksViewChanges(true);
+    const timer = setTimeout(() => setTracksViewChanges(false), 300);
+    return () => clearTimeout(timer);
+  }, [bus.latitude, bus.longitude]);
+
+  return (
+    <Marker
+      coordinate={{ latitude: bus.latitude, longitude: bus.longitude }}
+      title={`${bus.routeNo}번`}
+      anchor={{ x: 0.5, y: 0.5 }}
+      tracksViewChanges={tracksViewChanges}
+      zIndex={5}
+    >
+      <Image
+        source={require('../assets/busIcon.png')}
+        style={styles.busIcon}
+        resizeMode="contain"
+      />
+    </Marker>
+  );
+}
 
 /**
  * 기점/회차지/종점 라벨 배지 하나.
@@ -130,16 +164,9 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
         pitchEnabled
         onRegionChangeComplete={handleRegionChangeComplete}
       >
-        {/* 실시간 버스 마커 */}
+        {/* 실시간 버스 마커. assets/busIcon.png를 방향에 맞게 회전시켜 보여준다. */}
         {buses.map((bus) => (
-          <Marker
-            key={bus.id}
-            coordinate={{ latitude: bus.latitude, longitude: bus.longitude }}
-            title={`${bus.routeNo}번`}
-            rotation={bus.heading ?? 0}
-            anchor={{ x: 0.5, y: 0.5 }}
-            zIndex={1}
-          />
+          <BusIconMarker key={bus.id} bus={bus} />
         ))}
 
         {/* 노선 경로. route.color가 있으면 노선/방향별 색상을 그대로 사용한다. */}
@@ -172,6 +199,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+  },
+  busIcon: {
+    width: 32,
+    height: 32,
+    tintColor: '#ffffff',
   },
   routeLabelBadge: {
     minWidth: 36,

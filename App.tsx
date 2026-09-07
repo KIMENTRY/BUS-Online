@@ -18,7 +18,7 @@ import { useFavoriteRoutes } from './hooks/useFavoriteRoutes';
 import { getSortedRouteNumbers, getRouteInfo } from './data/routeRegistry';
 import { fetchBuses, fetchBusRoutes } from './services/busApi';
 import { BusMarker, BusRoute, RouteLabelMarker } from './types/bus';
-import { MAX_COMPARED_ROUTES, getRouteColorPair } from './constants/routeColors';
+import { MAX_COMPARED_ROUTES, getRouteColorPair, REALTIME_ROUTE_COLORS } from './constants/routeColors';
 import { spreadOverlappingLabels } from './utils/spreadMapLabels';
 
 // 노선 관리 파일에서 정렬된 노선 번호 목록을 한 번만 계산해서 재사용한다.
@@ -51,6 +51,8 @@ function AppContent() {
   const [selectedPathRoutes, setSelectedPathRoutes] = useState<string[]>([]);
   const [realtimeBuses, setRealtimeBuses] = useState<BusMarker[]>([]);
   const [routePolylines, setRoutePolylines] = useState<BusRoute[]>([]);
+  // 실시간 위치 조회 중인 노선의 경로(상행/하행)를 지도에 같이 그리기 위한 상태.
+  const [realtimeRoutePolylines, setRealtimeRoutePolylines] = useState<BusRoute[]>([]);
   const [routeLabels, setRouteLabels] = useState<RouteLabelMarker[]>([]);
 
   const { getCurrentLocation, errorMessage } = useCurrentLocation();
@@ -118,7 +120,7 @@ function AppContent() {
     }
   }, [sheetIndex]);
 
-  // 노선을 누르면: 선택 상태 갱신 → 시트 닫기 → 해당 탭에 맞는 데이터 API로 조회 → 지도에 반영.
+  // 노선을 누르면: 선택 상태 갱신 → 시트 조정 → 해당 탭에 맞는 데이터 API로 조회 → 지도에 반영.
   // 같은 노선을 다시 누르면 선택 해제되고 지도에서도 사라진다.
   const handleToggleRealtimeRoute = async (routeNo: string) => {
     const isDeselecting = selectedRealtimeRoutes.includes(routeNo);
@@ -204,11 +206,11 @@ function AppContent() {
           }
         });
 
-        // 순환 노선은 왕복이 아니라 한 바퀴 도는 구조라 "회차지"라는 개념이 없다
-        // (진주시 API에서도 순환 노선은 회차지명이 항상 비어있다).
-        // 그래서 순환 노선은 기점/종점 라벨 하나만 찍고, 일반 노선만 회차지 라벨을 추가한다.
-        const isCircularRoute = getRouteInfo(routeNo)?.routeType === '순환';
+        // 순환 노선은 경로가 한 바퀴 도는 루프라 경로 데이터의 끝점이 회차지가 아니라
+        // 그냥 다시 차고지 근처로 돌아온 지점일 수 있다. 이런 노선은 수동으로 지정해둔
+        // 좌표(data/routeRegistryManual.ts의 manualTurnaround)가 있으면 그걸 우선 쓴다.
         const primarySegment = sortedSegments[0];
+        const manualTurnaround = getRouteInfo(routeNo)?.manualTurnaround;
 
         if (primarySegment && primarySegment.coordinates.length > 0) {
           nextLabels.push({
@@ -218,14 +220,17 @@ function AppContent() {
             longitude: primarySegment.coordinates[0].longitude,
           });
 
-          if (!isCircularRoute) {
-            nextLabels.push({
-              id: `${routeNo}-turnaround`,
-              routeNo,
-              latitude: primarySegment.coordinates[primarySegment.coordinates.length - 1].latitude,
-              longitude: primarySegment.coordinates[primarySegment.coordinates.length - 1].longitude,
-            });
-          }
+          const turnaroundCoordinate = manualTurnaround ?? {
+            latitude: primarySegment.coordinates[primarySegment.coordinates.length - 1].latitude,
+            longitude: primarySegment.coordinates[primarySegment.coordinates.length - 1].longitude,
+          };
+
+          nextLabels.push({
+            id: `${routeNo}-turnaround`,
+            routeNo,
+            latitude: turnaroundCoordinate.latitude,
+            longitude: turnaroundCoordinate.longitude,
+          });
         }
       });
 
@@ -261,6 +266,60 @@ function AppContent() {
     return () => clearInterval(intervalId);
   }, [selectedRealtimeRoutes]);
 
+  // 실시간 위치 조회 중인 노선이 바뀔 때마다 그 노선의 경로(상행/하행)도 같이 가져와서
+  // 지도에 그린다.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadRealtimeRoutePath() {
+      if (selectedRealtimeRoutes.length === 0) {
+        setRealtimeRoutePolylines([]);
+        return;
+      }
+
+      const routeNo = selectedRealtimeRoutes[0];
+      const segments = await fetchBusRoutes(routeNo);
+      if (cancelled) return;
+
+      const sortedSegments = [...segments].sort((a, b) => a.id.localeCompare(b.id));
+      // '노선 경로 조회'의 색상 팔레트와 겹치지 않도록 실시간 위치 조회 전용 색상을 쓴다
+      // (두 기능을 동시에 켜놔도 어떤 선이 어느 기능 것인지 구분되도록).
+      const colors = REALTIME_ROUTE_COLORS;
+      const upSegment = sortedSegments[0];
+      const downSegment = sortedSegments[1];
+
+      // '노선 경로 조회'에서 같은 노선을 동시에 선택할 수도 있어서, 거기서 만드는
+      // BusRoute와 id가 겹치지 않도록 접두사를 붙인다 (Polyline key 중복 방지).
+      // 상행이 항상 위에 그려지도록 하행을 먼저, 상행을 나중에 배열에 담는다
+      // (지도 오버레이는 나중에 그려진 게 위에 보인다).
+      const nextPolylines: BusRoute[] = [];
+
+      if (downSegment) {
+        nextPolylines.push({
+          ...downSegment,
+          id: `realtime-${downSegment.id}`,
+          color: colors.down,
+        });
+      }
+
+      if (upSegment) {
+        nextPolylines.push({
+          ...upSegment,
+          id: `realtime-${upSegment.id}`,
+          color: colors.up,
+        });
+      }
+
+      setRealtimeRoutePolylines(nextPolylines);
+    }
+
+    loadRealtimeRoutePath();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRealtimeRoutes]);
+
   const isRealtimeTab = activeTab === 'realtime';
 
   return (
@@ -272,7 +331,7 @@ function AppContent() {
         showsUserLocation={showsUserLocation}
         onHeadingChange={setHeading}
         buses={realtimeBuses}
-        routes={routePolylines}
+        routes={[...routePolylines, ...realtimeRoutePolylines]}
         routeLabels={routeLabels}
       />
 

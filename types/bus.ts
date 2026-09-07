@@ -13,10 +13,12 @@ export type BusMarker = {
   routeNo: string;
   latitude: number;
   longitude: number;
-  /** 진행 방향 (0~360도), 아이콘 회전에 사용 */
+  /** 진행 방향 (0~360도). 지금 쓰는 API는 이 값을 안 줘서 항상 undefined다. */
   heading?: number;
   /** 속도 (km/h) */
   speed?: number;
+  /** 상행/하행 경로와의 근접도로 추정한 색상. classifyBusDirection으로 계산해서 채운다. */
+  color?: string;
 };
 
 /** 노선 경로를 이루는 좌표 한 점 */
@@ -121,6 +123,14 @@ export type RouteManualInfo = {
   lastDeparture: string;
   /** 정류장 구간별 평균 소요시간 */
   segmentDurations: StopSegmentDuration[];
+  /**
+   * 순환 노선처럼 경로 데이터만으로 회차지를 정확히 찾기 어려운 경우, 직접 좌표를 지정한다.
+   * 이 값이 있으면 지도 라벨은 경로 데이터에서 자동 추출한 회차지 대신 이 좌표를 쓴다.
+   */
+  manualTurnaround?: {
+    latitude: number;
+    longitude: number;
+  };
 };
 
 /**
