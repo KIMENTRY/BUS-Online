@@ -20,6 +20,7 @@ import { fetchBuses, fetchBusRoutes } from './services/busApi';
 import { BusMarker, BusRoute, RouteLabelMarker } from './types/bus';
 import { MAX_COMPARED_ROUTES, getRouteColorPair, REALTIME_ROUTE_COLORS } from './constants/routeColors';
 import { spreadOverlappingLabels } from './utils/spreadMapLabels';
+import { classifyBusDirection } from './utils/classifyBusDirection';
 
 // 노선 관리 파일에서 정렬된 노선 번호 목록을 한 번만 계산해서 재사용한다.
 const SORTED_ROUTE_NUMBERS = getSortedRouteNumbers();
@@ -265,6 +266,35 @@ function AppContent() {
 
     return () => clearInterval(intervalId);
   }, [selectedRealtimeRoutes]);
+
+  // API의 방향명이 비어 있거나 모호한 경우, 실시간 버스 좌표를 상행/하행
+  // Polyline과 비교해 실제로 가까운 방향을 표시한다.
+  useEffect(() => {
+    if (realtimeBuses.length === 0 || realtimeRoutePolylines.length === 0) return;
+
+    const upPath = realtimeRoutePolylines.find(
+      (route) => route.color === REALTIME_ROUTE_COLORS.up
+    )?.coordinates ?? [];
+    const downPath = realtimeRoutePolylines.find(
+      (route) => route.color === REALTIME_ROUTE_COLORS.down
+    )?.coordinates ?? [];
+
+    if (upPath.length === 0 && downPath.length === 0) return;
+
+    const nextBuses = realtimeBuses.map((bus) => ({
+      ...bus,
+      direction: classifyBusDirection(
+        { latitude: bus.latitude, longitude: bus.longitude },
+        upPath,
+        downPath
+      ),
+    }));
+
+    const hasChanged = nextBuses.some(
+      (bus, index) => bus.direction !== realtimeBuses[index]?.direction
+    );
+    if (hasChanged) setRealtimeBuses(nextBuses);
+  }, [realtimeBuses, realtimeRoutePolylines]);
 
   // 실시간 위치 조회 중인 노선이 바뀔 때마다 그 노선의 경로(상행/하행)도 같이 가져와서
   // 지도에 그린다.

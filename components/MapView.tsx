@@ -61,13 +61,16 @@ function BusIconMarker({ bus }: { bus: BusMarker }) {
       title={`${bus.routeNo}번`}
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={tracksViewChanges}
-      zIndex={5}
+      zIndex={1000}
     >
-      <Image
-        source={require('../assets/busIcon.png')}
-        style={styles.busIcon}
-        resizeMode="contain"
-      />
+      <View style={styles.busMarkerContent}>
+        <View style={styles.busInfoBadge}>
+          <Text style={styles.busInfoText}>
+            {bus.routeNo}번 / {bus.direction === 'down' ? '하행' : bus.direction === 'up' ? '상행' : '방향 확인 중'}
+          </Text>
+        </View>
+        <Image source={require('../assets/busicon.png')} style={styles.busIcon} resizeMode="contain" />
+      </View>
     </Marker>
   );
 }
@@ -201,9 +204,26 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   busIcon: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 24,
     tintColor: '#ffffff',
+  },
+  busMarkerContent: {
+    alignItems: 'center',
+  },
+  busInfoBadge: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#111827',
+    borderRadius: 7,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    marginBottom: 2,
+  },
+  busInfoText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#111827',
   },
   routeLabelBadge: {
     minWidth: 36,

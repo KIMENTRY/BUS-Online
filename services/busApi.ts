@@ -10,6 +10,18 @@ import { BusMarker, BusRoute, BusStop } from '../types/bus';
 import { requestJinjuBusApi } from './jinjuBusApi/client';
 import { JinjuBusLocResponse, JinjuRoutePathResponse } from './jinjuBusApi/types';
 
+function isValidCoordinate(latitude: number, longitude: number): boolean {
+  return Number.isFinite(latitude) && Number.isFinite(longitude);
+}
+
+function parseBusDirection(directionName: string | undefined): 'up' | 'down' | undefined {
+  const normalized = String(directionName ?? '').trim().toLowerCase();
+  if (!normalized) return undefined;
+  if (/하행|down|^2$/.test(normalized)) return 'down';
+  if (/상행|up|^1$/.test(normalized)) return 'up';
+  return undefined;
+}
+
 /**
  * 실시간 버스 위치 목록을 가져온다. (getBusLoc 연동)
  * @param routeNo 조회할 노선 번호. 없으면 빈 배열을 반환한다 (전체 조회는 아직 지원 안 함).
@@ -24,12 +36,15 @@ export async function fetchBuses(routeNo?: string, suptNo: string = '0'): Promis
       suptNo,
     });
 
-    return response.busLoc.bus.map((bus) => ({
-      id: bus.vhno,
-      routeNo: response.busLoc.routeNo,
-      latitude: bus.lttd,
-      longitude: bus.lgtd,
-    }));
+    return response.busLoc.bus
+      .map((bus) => ({
+        id: bus.vhno,
+        routeNo: response.busLoc.routeNo,
+        latitude: Number(bus.lttd),
+        longitude: Number(bus.lgtd),
+        direction: parseBusDirection(bus.drctNm),
+      }))
+      .filter((bus) => isValidCoordinate(bus.latitude, bus.longitude));
   } catch (error) {
     console.warn('fetchBuses 실패:', error);
     return [];
@@ -59,13 +74,16 @@ export async function fetchBusRoutes(routeNo?: string, suptNo: string = '0'): Pr
       pointsByDirection.set(point.drct, list);
     }
 
-    return Array.from(pointsByDirection.entries()).map(([drct, points]) => ({
-      id: `${response.routePath.routeNo}-dir${drct}`,
-      routeNo: response.routePath.routeNo,
-      coordinates: [...points]
-        .sort((a, b) => a.sqno - b.sqno)
-        .map((point) => ({ latitude: point.lttd, longitude: point.lgtd })),
-    }));
+    return Array.from(pointsByDirection.entries())
+      .map(([drct, points]) => ({
+        id: `${response.routePath.routeNo}-dir${drct}`,
+        routeNo: response.routePath.routeNo,
+        coordinates: [...points]
+          .sort((a, b) => a.sqno - b.sqno)
+          .map((point) => ({ latitude: Number(point.lttd), longitude: Number(point.lgtd) }))
+          .filter((point) => isValidCoordinate(point.latitude, point.longitude)),
+      }))
+      .filter((route) => route.coordinates.length > 0);
   } catch (error) {
     console.warn('fetchBusRoutes 실패:', error);
     return [];
