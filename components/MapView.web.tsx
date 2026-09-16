@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import L, { Map as LeafletMap } from 'leaflet';
 import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -7,8 +7,8 @@ import { BusMarker, BusRoute, RouteLabelMarker } from '../types/bus';
 
 const busIcon = L.icon({
   iconUrl: require('../assets/busicon.png'),
-  iconSize: [34, 24],
-  iconAnchor: [17, 12],
+  iconSize: [28, 24],
+  iconAnchor: [14, 12],
   tooltipAnchor: [0, -14],
 });
 
@@ -52,9 +52,54 @@ function MapController({ mapRef }: { mapRef: React.MutableRefObject<LeafletMap |
   return null;
 }
 
+function BusMapMarker({ bus, showInfo, onClick }: { bus: BusMarker; showInfo: boolean; onClick: () => void }) {
+  const [isHovered, setIsHovered] = useState(false);
+  const shouldShowInfo = isHovered || showInfo;
+
+  return (
+    <Marker
+      position={[bus.latitude, bus.longitude]}
+      icon={busIcon}
+      zIndexOffset={1000}
+      eventHandlers={{
+        mouseover: () => setIsHovered(true),
+        mouseout: () => setIsHovered(false),
+        click: onClick,
+      }}
+    >
+      {shouldShowInfo && (
+        <Tooltip direction="top" offset={[0, -8]} permanent>
+          <span
+            style={{
+              display: 'block',
+              minWidth: 96,
+              maxWidth: 'min(220px, calc(100vw - 24px))',
+              textAlign: 'center',
+              whiteSpace: 'pre-line',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {bus.routeNo} | {bus.direction === 'down' ? '하행' : bus.direction === 'up' ? '상행' : '방향 확인 중'}
+            {'\n'}
+            {bus.destination ?? '종점 정보 없음'}
+          </span>
+        </Tooltip>
+      )}
+    </Marker>
+  );
+}
+
 const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
   ({ showsUserLocation = false, buses = [], routes = [], routeLabels = [] }, ref) => {
     const mapRef = useRef<LeafletMap | null>(null);
+    const [activeBusId, setActiveBusId] = useState<string | null>(null);
+
+    useEffect(() => {
+      const handleDocumentPointerDown = () => setActiveBusId(null);
+      document.addEventListener('pointerdown', handleDocumentPointerDown, true);
+      return () => document.removeEventListener('pointerdown', handleDocumentPointerDown, true);
+    }, []);
 
     useImperativeHandle(ref, () => ({
       animateToRegion: (region, durationMs = 500) => {
@@ -96,16 +141,12 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
         ))}
 
         {buses.map((bus) => (
-          <Marker
+          <BusMapMarker
             key={bus.id}
-            position={[bus.latitude, bus.longitude]}
-            icon={busIcon}
-            zIndexOffset={1000}
-          >
-            <Tooltip direction="top" offset={[0, -8]} permanent>
-              {bus.routeNo}번 / {bus.direction === 'down' ? '하행' : bus.direction === 'up' ? '상행' : '방향 확인 중'}
-            </Tooltip>
-          </Marker>
+            bus={bus}
+            showInfo={activeBusId === bus.id}
+            onClick={() => setActiveBusId((currentId) => (currentId === bus.id ? null : bus.id))}
+          />
         ))}
 
         {routeLabels.map((label) => (

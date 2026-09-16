@@ -28,6 +28,13 @@ const SORTED_ROUTE_NUMBERS = getSortedRouteNumbers();
 // 실시간 위치 자동 갱신 주기 (5~10초 범위 중간값).
 const REALTIME_POLL_INTERVAL_MS = 5000;
 
+function addRealtimeDisplayInfo(routeNo: string, buses: BusMarker[]): BusMarker[] {
+  const routeInfo = getRouteInfo(routeNo);
+  const destination = routeInfo?.turnaroundPoint || routeInfo?.destination;
+
+  return buses.map((bus) => ({ ...bus, destination }));
+}
+
 // 화면 UI(App)와 지도 UI(components/MapView)를 분리했다.
 // App은 상단/하단 인터페이스, 바텀시트, 탭 상태를 다루고,
 // 실제 지도 렌더링은 AppMapView가 전담한다.
@@ -135,7 +142,7 @@ function AppContent() {
 
     collapseSheetAfterSelection();
     const buses = await fetchBuses(routeNo);
-    setRealtimeBuses(buses);
+    setRealtimeBuses(addRealtimeDisplayInfo(routeNo, buses));
   };
 
   // 노선 경로 비교는 최대 3개까지 다중 선택. 이미 선택된 걸 누르면 해제, 아니면 추가한다.
@@ -249,8 +256,9 @@ function AppContent() {
 
   const handlePressRefresh = async () => {
     if (selectedRealtimeRoutes.length === 0) return;
-    const buses = await fetchBuses(selectedRealtimeRoutes[0]);
-    setRealtimeBuses(buses);
+    const routeNo = selectedRealtimeRoutes[0];
+    const buses = await fetchBuses(routeNo);
+    setRealtimeBuses(addRealtimeDisplayInfo(routeNo, buses));
   };
 
   // 실시간 위치 자동 갱신: 노선이 선택되어 있는 동안 일정 주기로 다시 조회한다.
@@ -261,7 +269,7 @@ function AppContent() {
     const routeNo = selectedRealtimeRoutes[0];
     const intervalId = setInterval(async () => {
       const buses = await fetchBuses(routeNo);
-      setRealtimeBuses(buses);
+      setRealtimeBuses(addRealtimeDisplayInfo(routeNo, buses));
     }, REALTIME_POLL_INTERVAL_MS);
 
     return () => clearInterval(intervalId);

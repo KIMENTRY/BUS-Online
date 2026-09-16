@@ -15,6 +15,8 @@ export type BusMarker = {
   longitude: number;
   /** 운행 방향. 상행은 up, 하행은 down으로 표시한다. */
   direction?: 'up' | 'down';
+  /** 화면에 표시할 종점 또는 회차지. */
+  destination?: string;
   /** 진행 방향 (0~360도). 지금 쓰는 API는 이 값을 안 줘서 항상 undefined다. */
   heading?: number;
   /** 속도 (km/h) */

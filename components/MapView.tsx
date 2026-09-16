@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import RNMapView, { Marker, Polyline, Region } from 'react-native-maps';
 
 import { BusMarker, BusRoute, RouteLabelMarker } from '../types/bus';
@@ -46,7 +46,7 @@ type AppMapViewProps = {
  * 찍어 성능 문제나 크래시로 이어질 수 있다. 그래서 위치/방향이 바뀐 직후 잠깐만 추적하고
  * 자리 잡으면 추적을 끄는 방식으로 절충한다 (라벨 마커와 동일한 패턴).
  */
-function BusIconMarker({ bus }: { bus: BusMarker }) {
+function BusIconMarker({ bus, showInfo, onPress }: { bus: BusMarker; showInfo: boolean; onPress: () => void }) {
   const [tracksViewChanges, setTracksViewChanges] = useState(true);
 
   useEffect(() => {
@@ -63,14 +63,21 @@ function BusIconMarker({ bus }: { bus: BusMarker }) {
       tracksViewChanges={tracksViewChanges}
       zIndex={1000}
     >
-      <View style={styles.busMarkerContent}>
-        <View style={styles.busInfoBadge}>
-          <Text style={styles.busInfoText}>
-            {bus.routeNo}번 / {bus.direction === 'down' ? '하행' : bus.direction === 'up' ? '상행' : '방향 확인 중'}
-          </Text>
-        </View>
+      <Pressable
+        style={styles.busMarkerContent}
+        onPress={onPress}
+      >
+        {showInfo && (
+          <View style={styles.busInfoBadge}>
+            <Text style={styles.busInfoText} numberOfLines={2} ellipsizeMode="tail">
+              {bus.routeNo} | {bus.direction === 'down' ? '하행' : bus.direction === 'up' ? '상행' : '방향 확인 중'}
+              {'\n'}
+              {bus.destination ?? '종점 정보 없음'}
+            </Text>
+          </View>
+        )}
         <Image source={require('../assets/busicon.png')} style={styles.busIcon} resizeMode="contain" />
-      </View>
+      </Pressable>
     </Marker>
   );
 }
@@ -131,6 +138,7 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
     ref
   ) => {
     const mapRef = useRef<RNMapView>(null);
+    const [activeBusId, setActiveBusId] = useState<string | null>(null);
 
     useImperativeHandle(ref, () => ({
       animateToRegion: (region, durationMs = 500) => {
@@ -165,11 +173,17 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
         scrollEnabled
         rotateEnabled
         pitchEnabled
+        onPress={() => setActiveBusId(null)}
         onRegionChangeComplete={handleRegionChangeComplete}
       >
         {/* 실시간 버스 마커. assets/busIcon.png를 방향에 맞게 회전시켜 보여준다. */}
         {buses.map((bus) => (
-          <BusIconMarker key={bus.id} bus={bus} />
+          <BusIconMarker
+            key={bus.id}
+            bus={bus}
+            showInfo={activeBusId === bus.id}
+            onPress={() => setActiveBusId(bus.id)}
+          />
         ))}
 
         {/* 노선 경로. route.color가 있으면 노선/방향별 색상을 그대로 사용한다. */}
@@ -204,7 +218,7 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   busIcon: {
-    width: 34,
+    width: 28,
     height: 24,
     tintColor: '#ffffff',
   },
@@ -212,6 +226,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   busInfoBadge: {
+    minWidth: 96,
+    maxWidth: 220,
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#111827',
@@ -224,6 +240,8 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     color: '#111827',
+    textAlign: 'center',
+    flexShrink: 1,
   },
   routeLabelBadge: {
     minWidth: 36,
