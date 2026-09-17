@@ -135,6 +135,8 @@ export type RouteManualInfo = {
     latitude: number;
     longitude: number;
   };
+  /** 수동 회차지 좌표에 대응하는 표시명. */
+  manualTurnaroundName?: string;
 };
 
 /**

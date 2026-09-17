@@ -65,7 +65,7 @@ export const ROUTE_REGISTRY_MANUAL: RouteManualInfo[] = [
     firstDeparture: '',
     lastDeparture: '',
     segmentDurations: [],
-    // TODO: 정확한 LH8/LH9단지 좌표로 교체
+    manualTurnaroundName: 'LH8/LH9단지',
     manualTurnaround: { latitude: 35.17043, longitude: 128.14625 },
   },
   {
@@ -77,7 +77,7 @@ export const ROUTE_REGISTRY_MANUAL: RouteManualInfo[] = [
     firstDeparture: '',
     lastDeparture: '',
     segmentDurations: [],
-    // TODO: 정확한 LH8/LH9단지 좌표로 교체
+    manualTurnaroundName: 'LH8/LH9단지',
     manualTurnaround: { latitude: 35.17043, longitude: 128.14625 },
   },
   {
@@ -89,7 +89,7 @@ export const ROUTE_REGISTRY_MANUAL: RouteManualInfo[] = [
     firstDeparture: '',
     lastDeparture: '',
     segmentDurations: [],
-    // TODO: 정확한 중흥센트럴시티 좌표로 교체
+    manualTurnaroundName: '중흥센트럴시티',
     manualTurnaround: { latitude: 35.17343, longitude: 128.1442 },
   },
   {
@@ -101,7 +101,7 @@ export const ROUTE_REGISTRY_MANUAL: RouteManualInfo[] = [
     firstDeparture: '',
     lastDeparture: '',
     segmentDurations: [],
-    // TODO: 정확한 중흥센트럴시티 좌표로 교체
+    manualTurnaroundName: '중흥센트럴시티',
     manualTurnaround: { latitude: 35.17375, longitude: 128.14419 },
   },
 ];

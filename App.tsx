@@ -30,9 +30,15 @@ const REALTIME_POLL_INTERVAL_MS = 5000;
 
 function addRealtimeDisplayInfo(routeNo: string, buses: BusMarker[]): BusMarker[] {
   const routeInfo = getRouteInfo(routeNo);
-  const destination = routeInfo?.turnaroundPoint || routeInfo?.destination;
 
-  return buses.map((bus) => ({ ...bus, destination }));
+  return buses.map((bus) => {
+    const turnaround = routeInfo?.turnaroundPoint || routeInfo?.manualTurnaroundName;
+    const destination = bus.direction === 'down'
+      ? routeInfo?.destination
+      : turnaround || routeInfo?.destination;
+
+    return { ...bus, destination };
+  });
 }
 
 // 화면 UI(App)와 지도 UI(components/MapView)를 분리했다.
@@ -301,8 +307,11 @@ function AppContent() {
     const hasChanged = nextBuses.some(
       (bus, index) => bus.direction !== realtimeBuses[index]?.direction
     );
-    if (hasChanged) setRealtimeBuses(nextBuses);
-  }, [realtimeBuses, realtimeRoutePolylines]);
+    if (hasChanged) {
+      const routeNo = selectedRealtimeRoutes[0];
+      setRealtimeBuses(addRealtimeDisplayInfo(routeNo, nextBuses));
+    }
+  }, [realtimeBuses, realtimeRoutePolylines, selectedRealtimeRoutes]);
 
   // 실시간 위치 조회 중인 노선이 바뀔 때마다 그 노선의 경로(상행/하행)도 같이 가져와서
   // 지도에 그린다.
