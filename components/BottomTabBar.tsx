@@ -37,7 +37,6 @@ type BottomTabBarProps = {
 
 /**
  * 화면 최하단 고정 탭바.
- * '길찾기'는 아직 구현되지 않은 기능이라 흐리게 표시하고, 눌러도 상위(App)에서 안내만 한다.
  * 바텀시트가 열리면 이 바 위로 시트가 겹쳐 올라오며 자연스럽게 가려진다.
  */
 export default function BottomTabBar({ activeTab, onSelectTab }: BottomTabBarProps) {
@@ -47,7 +46,6 @@ export default function BottomTabBar({ activeTab, onSelectTab }: BottomTabBarPro
     <View style={[styles.container, { paddingBottom: insets.bottom }]}>
       {TABS.map((tab, index) => {
         const isActive = activeTab === tab.key;
-        const isComingSoon = tab.key === 'directions';
         const color = isActive ? '#111827' : '#6b7280';
 
         return (
@@ -58,11 +56,8 @@ export default function BottomTabBar({ activeTab, onSelectTab }: BottomTabBarPro
                 size={22}
                 color={color}
                 strokeWidth={2}
-                style={isComingSoon ? styles.disabled : undefined}
               />
-              <Text
-                style={[styles.label, { color }, isComingSoon && styles.disabled]}
-              >
+              <Text style={[styles.label, { color }]}>
                 {tab.label}
               </Text>
             </Pressable>
@@ -100,8 +95,5 @@ const styles = StyleSheet.create({
     fontFamily: FONT_EXTRA_BOLD,
     fontSize: 11,
     textAlign: 'center',
-  },
-  disabled: {
-    opacity: 0.35,
   },
 });

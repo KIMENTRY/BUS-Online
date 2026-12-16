@@ -48,6 +48,15 @@ export type RouteLabelMarker = {
   longitude: number;
 };
 
+/** 지도에 표시할 정류장 마커. route polyline에 역처럼 붙는 원형 표시용. */
+export type BusStopMarker = {
+  id: string;
+  name: string;
+  routeNo: string;
+  latitude: number;
+  longitude: number;
+};
+
 /** 정류장 자체 정보. 여러 노선이 같은 정류장을 공유할 수 있다. */
 export type BusStop = {
   id: string;

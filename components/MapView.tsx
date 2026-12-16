@@ -2,7 +2,8 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } f
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import RNMapView, { Marker, Polyline, Region } from 'react-native-maps';
 
-import { BusMarker, BusRoute, RouteLabelMarker } from '../types/bus';
+import { BusMarker, BusRoute, BusStopMarker, RouteLabelMarker } from '../types/bus';
+import { MapRegion } from '../types/place';
 
 /**
  * 진주시 중심 좌표 (진주시청 인근).
@@ -30,12 +31,14 @@ type AppMapViewProps = {
   buses?: BusMarker[];
   /** 노선 경로(Polyline) 데이터. route.color가 있으면 그 색으로, 없으면 기본색으로 그린다. */
   routes?: BusRoute[];
+  /** 노선 폴리라인 위에 원형 정류장 마커를 표시한다. */
+  routeStops?: BusStopMarker[];
   /** 기점/회차지/종점 등에 노선 번호를 표시하는 라벨 마커. */
   routeLabels?: RouteLabelMarker[];
   /** 지도가 회전할 때(카메라 heading 변경) 호출된다. 나침반 UI 표시용. */
   onHeadingChange?: (heading: number) => void;
   /** 지도 영역(줌 레벨 포함)이 바뀔 때마다 호출된다. 라벨 간격을 줌에 맞게 조정하는 데 쓴다. */
-  onRegionChange?: (region: Region) => void;
+  onRegionChange?: (region: MapRegion) => void;
 };
 
 /**
@@ -118,6 +121,21 @@ function RouteLabelBadgeMarker({ label }: { label: RouteLabelMarker }) {
   );
 }
 
+function RouteStopMarkerBadge({ stop }: { stop: BusStopMarker }) {
+  return (
+    <Marker
+      coordinate={{ latitude: stop.latitude, longitude: stop.longitude }}
+      anchor={{ x: 0.5, y: 0.5 }}
+      zIndex={8}
+    >
+      <View style={styles.stopMarkerContainer}>
+        <View style={styles.stopMarkerRing} />
+        <Text style={styles.stopMarkerText} numberOfLines={1}>{stop.name}</Text>
+      </View>
+    </Marker>
+  );
+}
+
 /**
  * 지도 렌더링만 담당하는 컴포넌트.
  *
@@ -131,6 +149,7 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
       showsUserLocation = false,
       buses = [],
       routes = [],
+      routeStops = [],
       routeLabels = [],
       onHeadingChange,
       onRegionChange,
@@ -196,6 +215,10 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
           />
         ))}
 
+        {routeStops.map((stop) => (
+          <RouteStopMarkerBadge key={stop.id} stop={stop} />
+        ))}
+
         {/* 기점/회차지/종점 등에 노선 번호를 보여주는 라벨 배지. 항상 맨 위에 오도록 zIndex를 높게 둔다. */}
         {routeLabels.map((label) => (
           <RouteLabelBadgeMarker key={label.id} label={label} />
@@ -256,6 +279,28 @@ const styles = StyleSheet.create({
   },
   routeLabelText: {
     fontSize: 13,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  stopMarkerContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stopMarkerRing: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#ffffff',
+    borderWidth: 2,
+    borderColor: '#111827',
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  stopMarkerText: {
+    marginTop: 2,
+    fontSize: 8,
     fontWeight: '800',
     color: '#111827',
   },

@@ -3,7 +3,8 @@ import L, { Map as LeafletMap } from 'leaflet';
 import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 
-import { BusMarker, BusRoute, RouteLabelMarker } from '../types/bus';
+import { BusMarker, BusRoute, BusStopMarker, RouteLabelMarker } from '../types/bus';
+import { MapRegion } from '../types/place';
 
 const busIcon = L.icon({
   iconUrl: require('../assets/busicon.png'),
@@ -19,13 +20,6 @@ export const JINJU_CENTER_REGION = {
   longitudeDelta: 0.15,
 };
 
-type MapRegion = {
-  latitude: number;
-  longitude: number;
-  latitudeDelta?: number;
-  longitudeDelta?: number;
-};
-
 export type AppMapViewHandle = {
   animateToRegion: (region: MapRegion, durationMs?: number) => void;
   resetNorth: () => void;
@@ -35,7 +29,9 @@ type AppMapViewProps = {
   showsUserLocation?: boolean;
   buses?: BusMarker[];
   routes?: BusRoute[];
+  routeStops?: BusStopMarker[];
   routeLabels?: RouteLabelMarker[];
+  onRegionChange?: (region: MapRegion) => void;
   onHeadingChange?: (heading: number) => void;
 };
 
@@ -48,6 +44,33 @@ function MapController({ mapRef }: { mapRef: React.MutableRefObject<LeafletMap |
       mapRef.current = null;
     };
   }, [map, mapRef]);
+
+  return null;
+}
+
+function RegionReporter({ onRegionChange }: { onRegionChange?: (region: MapRegion) => void }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!onRegionChange) return;
+
+    const report = () => {
+      const center = map.getCenter();
+      const bounds = map.getBounds();
+      onRegionChange({
+        latitude: center.lat,
+        longitude: center.lng,
+        latitudeDelta: bounds.getNorth() - bounds.getSouth(),
+        longitudeDelta: bounds.getEast() - bounds.getWest(),
+      });
+    };
+
+    report();
+    map.on('moveend', report);
+    return () => {
+      map.off('moveend', report);
+    };
+  }, [map, onRegionChange]);
 
   return null;
 }
@@ -91,7 +114,7 @@ function BusMapMarker({ bus, showInfo, onClick }: { bus: BusMarker; showInfo: bo
 }
 
 const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
-  ({ showsUserLocation = false, buses = [], routes = [], routeLabels = [] }, ref) => {
+  ({ showsUserLocation = false, buses = [], routes = [], routeStops = [], routeLabels = [], onRegionChange }, ref) => {
     const mapRef = useRef<LeafletMap | null>(null);
     const [activeBusId, setActiveBusId] = useState<string | null>(null);
 
@@ -127,6 +150,7 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
         style={{ position: 'absolute', inset: 0, zIndex: 0 }}
       >
         <MapController mapRef={mapRef} />
+        <RegionReporter onRegionChange={onRegionChange} />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -138,6 +162,19 @@ const AppMapView = forwardRef<AppMapViewHandle, AppMapViewProps>(
             positions={route.coordinates.map(({ latitude, longitude }) => [latitude, longitude])}
             pathOptions={{ color: route.color ?? '#2563eb', weight: 5, opacity: 0.88 }}
           />
+        ))}
+
+        {routeStops.map((stop) => (
+          <CircleMarker
+            key={stop.id}
+            center={[stop.latitude, stop.longitude]}
+            radius={7}
+            pathOptions={{ color: '#111827', weight: 2, fillColor: '#ffffff', fillOpacity: 1 }}
+          >
+            <Tooltip direction="top" offset={[0, -8]} permanent>
+              {stop.routeNo}
+            </Tooltip>
+          </CircleMarker>
         ))}
 
         {buses.map((bus) => (
