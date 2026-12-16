@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
   },
   busInfoBadge: {
     minWidth: 96,
-    maxWidth: 220,
+    maxWidth: 240,
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#111827',

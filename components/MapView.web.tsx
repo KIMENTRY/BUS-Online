@@ -96,16 +96,17 @@ function BusMapMarker({ bus, showInfo, onClick }: { bus: BusMarker; showInfo: bo
             style={{
               display: 'block',
               minWidth: 96,
-              maxWidth: 'min(220px, calc(100vw - 24px))',
+              maxWidth: 'min(240px, calc(100vw - 24px))',
               textAlign: 'center',
-              whiteSpace: 'pre-line',
               overflow: 'hidden',
-              textOverflow: 'ellipsis',
             }}
           >
-            {bus.routeNo} | {bus.direction === 'down' ? '하행' : bus.direction === 'up' ? '상행' : '방향 확인 중'}
-            {'\n'}
-            {bus.destination ? `${bus.destination} 방면` : '종점 정보 없음'}
+            <span style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {bus.routeNo} | {bus.direction === 'down' ? '하행' : bus.direction === 'up' ? '상행' : '방향 확인 중'}
+            </span>
+            <span style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {bus.destination ? `${bus.destination} 방면` : '종점 정보 없음'}
+            </span>
           </span>
         </Tooltip>
       )}
