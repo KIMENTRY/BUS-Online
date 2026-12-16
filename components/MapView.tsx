@@ -79,7 +79,7 @@ function BusIconMarker({ bus, showInfo, onPress }: { bus: BusMarker; showInfo: b
             </Text>
           </View>
         )}
-        <Image source={require('../assets/busicon.png')} style={styles.busIcon} resizeMode="contain" />
+        <Image source={require('../assets/busIcon.png')} style={styles.busIcon} resizeMode="contain" />
       </Pressable>
     </Marker>
   );

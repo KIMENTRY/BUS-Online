@@ -7,7 +7,7 @@ import { BusMarker, BusRoute, BusStopMarker, RouteLabelMarker } from '../types/b
 import { MapRegion } from '../types/place';
 
 const busIcon = L.icon({
-  iconUrl: require('../assets/busicon.png'),
+  iconUrl: require('../assets/busIcon.png'),
   iconSize: [28, 24],
   iconAnchor: [14, 12],
   tooltipAnchor: [0, -14],
