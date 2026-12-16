@@ -105,7 +105,7 @@ function BusMapMarker({ bus, showInfo, onClick }: { bus: BusMarker; showInfo: bo
           >
             {bus.routeNo} | {bus.direction === 'down' ? '하행' : bus.direction === 'up' ? '상행' : '방향 확인 중'}
             {'\n'}
-            {bus.destination ?? '종점 정보 없음'}
+            {bus.destination ? `${bus.destination} 방면` : '종점 정보 없음'}
           </span>
         </Tooltip>
       )}
