@@ -13,6 +13,10 @@ export type BusMarker = {
   routeNo: string;
   latitude: number;
   longitude: number;
+  /** 운행 방향. 상행은 up, 하행은 down으로 표시한다. */
+  direction?: 'up' | 'down';
+  /** 화면에 표시할 종점 또는 회차지. */
+  destination?: string;
   /** 진행 방향 (0~360도). 지금 쓰는 API는 이 값을 안 줘서 항상 undefined다. */
   heading?: number;
   /** 속도 (km/h) */
@@ -39,6 +43,15 @@ export type BusRoute = {
 /** 지도 위 기점/회차지/종점 등에 노선 번호를 표시하는 라벨 마커 */
 export type RouteLabelMarker = {
   id: string;
+  routeNo: string;
+  latitude: number;
+  longitude: number;
+};
+
+/** 지도에 표시할 정류장 마커. route polyline에 역처럼 붙는 원형 표시용. */
+export type BusStopMarker = {
+  id: string;
+  name: string;
   routeNo: string;
   latitude: number;
   longitude: number;
@@ -131,6 +144,8 @@ export type RouteManualInfo = {
     latitude: number;
     longitude: number;
   };
+  /** 수동 회차지 좌표에 대응하는 표시명. */
+  manualTurnaroundName?: string;
 };
 
 /**

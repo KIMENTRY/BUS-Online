@@ -15,17 +15,40 @@ import RealtimeRefreshButton from './components/RealtimeRefreshButton';
 import SelectedRouteChips from './components/SelectedRouteChips';
 import { useCurrentLocation } from './hooks/useCurrentLocation';
 import { useFavoriteRoutes } from './hooks/useFavoriteRoutes';
-import { getSortedRouteNumbers, getRouteInfo } from './data/routeRegistry';
+import { getSortedRouteInfos, getSortedRouteNumbers, getRouteInfo } from './data/routeRegistry';
 import { fetchBuses, fetchBusRoutes } from './services/busApi';
-import { BusMarker, BusRoute, RouteLabelMarker } from './types/bus';
+import { BusMarker, BusRoute, BusStopMarker, RouteLabelMarker } from './types/bus';
 import { MAX_COMPARED_ROUTES, getRouteColorPair, REALTIME_ROUTE_COLORS } from './constants/routeColors';
 import { spreadOverlappingLabels } from './utils/spreadMapLabels';
+import { classifyBusDirection } from './utils/classifyBusDirection';
+import { findDirectionSuggestions, RouteDirectionSeed } from './utils/findDirections';
+import { buildRouteStopMarkers } from './utils/busStopMarkers';
+import { searchNearbyBusStops, searchPlaces } from './services/placeSearch';
+import { MapRegion, PlaceSuggestion } from './types/place';
 
 // 노선 관리 파일에서 정렬된 노선 번호 목록을 한 번만 계산해서 재사용한다.
 const SORTED_ROUTE_NUMBERS = getSortedRouteNumbers();
+const ROUTE_DIRECTION_SEEDS: RouteDirectionSeed[] = getSortedRouteInfos().map((route) => ({
+  routeNo: route.routeNo,
+  origin: route.origin,
+  destination: route.destination,
+}));
 
 // 실시간 위치 자동 갱신 주기 (5~10초 범위 중간값).
 const REALTIME_POLL_INTERVAL_MS = 5000;
+
+function addRealtimeDisplayInfo(routeNo: string, buses: BusMarker[]): BusMarker[] {
+  const routeInfo = getRouteInfo(routeNo);
+
+  return buses.map((bus) => {
+    const turnaround = routeInfo?.turnaroundPoint || routeInfo?.manualTurnaroundName;
+    const destination = bus.direction === 'down'
+      ? routeInfo?.destination
+      : turnaround || routeInfo?.destination;
+
+    return { ...bus, destination };
+  });
+}
 
 // 화면 UI(App)와 지도 UI(components/MapView)를 분리했다.
 // App은 상단/하단 인터페이스, 바텀시트, 탭 상태를 다루고,
@@ -49,11 +72,32 @@ function AppContent() {
   const [sheetIndex, setSheetIndex] = useState(-1);
   const [selectedRealtimeRoutes, setSelectedRealtimeRoutes] = useState<string[]>([]);
   const [selectedPathRoutes, setSelectedPathRoutes] = useState<string[]>([]);
+  const [directionFrom, setDirectionFrom] = useState('');
+  const [directionTo, setDirectionTo] = useState('');
+  const [directionSuggestions, setDirectionSuggestions] = useState<RouteDirectionSeed[]>([]);
+  const [placeSuggestions, setPlaceSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [isSearchingPlaces, setIsSearchingPlaces] = useState(false);
+  const [activeDirectionField, setActiveDirectionField] = useState<'from' | 'to' | null>(null);
+  const [selectedDirectionPlaces, setSelectedDirectionPlaces] = useState<{
+    from?: PlaceSuggestion;
+    to?: PlaceSuggestion;
+  }>({});
+  const [directionNearbyStops, setDirectionNearbyStops] = useState<BusStopMarker[]>([]);
+  const [mapRegion, setMapRegion] = useState<MapRegion>({
+    latitude: 35.18,
+    longitude: 128.1076,
+    latitudeDelta: 0.15,
+    longitudeDelta: 0.15,
+  });
+  const [selectedDirectionRoute, setSelectedDirectionRoute] = useState<string | null>(null);
   const [realtimeBuses, setRealtimeBuses] = useState<BusMarker[]>([]);
   const [routePolylines, setRoutePolylines] = useState<BusRoute[]>([]);
   // 실시간 위치 조회 중인 노선의 경로(상행/하행)를 지도에 같이 그리기 위한 상태.
   const [realtimeRoutePolylines, setRealtimeRoutePolylines] = useState<BusRoute[]>([]);
+  const [directionRoutePolylines, setDirectionRoutePolylines] = useState<BusRoute[]>([]);
+  const [routeStopMarkers, setRouteStopMarkers] = useState<BusStopMarker[]>([]);
   const [routeLabels, setRouteLabels] = useState<RouteLabelMarker[]>([]);
+  const [directionRouteLabels, setDirectionRouteLabels] = useState<RouteLabelMarker[]>([]);
 
   const { getCurrentLocation, errorMessage } = useCurrentLocation();
   const { favorites, toggleFavorite } = useFavoriteRoutes();
@@ -82,9 +126,74 @@ function AppContent() {
     mapRef.current?.resetNorth();
   };
 
+  const handleSelectDirectionPlace = (place: PlaceSuggestion) => {
+    const nextRegion = {
+      latitude: place.latitude,
+      longitude: place.longitude,
+      latitudeDelta: 0.02,
+      longitudeDelta: 0.02,
+    };
+
+    if (activeDirectionField === 'from') setDirectionFrom(place.name);
+    if (activeDirectionField === 'to') setDirectionTo(place.name);
+    if (activeDirectionField) {
+      setSelectedDirectionPlaces((previous) => ({
+        ...previous,
+        [activeDirectionField]: place,
+      }));
+    }
+    setPlaceSuggestions([]);
+    mapRef.current?.animateToRegion(nextRegion);
+    setMapRegion(nextRegion);
+    setActiveDirectionField(null);
+  };
+
+  const handleSubmitDirections = async () => {
+    const fromQuery = directionFrom.trim();
+    const toQuery = directionTo.trim();
+    if (!fromQuery || !toQuery) {
+      Alert.alert('출발지와 도착지를 입력해주세요', '두 위치를 모두 입력한 뒤 다시 시도해주세요.');
+      return;
+    }
+
+    let places = selectedDirectionPlaces;
+    if (!places.from || places.from.name !== fromQuery) {
+      const results = await searchPlaces(fromQuery, mapRegion);
+      places = { ...places, from: results[0] };
+    }
+    if (!places.to || places.to.name !== toQuery) {
+      const results = await searchPlaces(toQuery, mapRegion);
+      places = { ...places, to: results[0] };
+    }
+
+    if (!places.from || !places.to) {
+      Alert.alert('위치를 찾을 수 없습니다', '검색 결과에서 출발지와 도착지를 선택해주세요.');
+      return;
+    }
+
+    setSelectedDirectionPlaces(places);
+    const [fromStops, toStops] = await Promise.all([
+      searchNearbyBusStops(places.from.latitude, places.from.longitude),
+      searchNearbyBusStops(places.to.latitude, places.to.longitude),
+    ]);
+
+    setDirectionNearbyStops([
+      ...fromStops.map((stop) => ({ ...stop, id: `from-${stop.id}`, routeNo: '출발 주변' })),
+      ...toStops.map((stop) => ({ ...stop, id: `to-${stop.id}`, routeNo: '도착 주변' })),
+    ]);
+    mapRef.current?.animateToRegion({
+      latitude: places.from.latitude,
+      longitude: places.from.longitude,
+      latitudeDelta: 0.03,
+      longitudeDelta: 0.03,
+    });
+    setActiveDirectionField(null);
+  };
+
   const handleSelectTab = (tab: TabKey) => {
     if (tab === 'directions') {
-      Alert.alert('준비 중인 기능입니다', '길찾기는 다음 단계에서 추가될 예정입니다.');
+      sheetRef.current?.close();
+      setActiveTab(tab);
       return;
     }
 
@@ -94,17 +203,15 @@ function AppContent() {
     }
 
     setActiveTab(tab);
-    // snapPoints 중 '45%' 위치로 기본 오픈. snapPoints를 직접 커스텀하셨다면
-    // 이 인덱스가 원하는 위치와 다를 수 있으니 필요하면 숫자만 조정하세요.
     sheetRef.current?.snapToIndex(2);
   };
 
   const handleSheetChangeIndex = useCallback((index: number) => {
     setSheetIndex(index);
-    if (index === -1) {
+    if (index === -1 && activeTab !== 'directions') {
       setActiveTab(null);
     }
-  }, []);
+  }, [activeTab]);
 
   // 노선을 선택했을 때 시트를 어떻게 할지 정한다.
   // 지금 시트 크기가 40%보다 크면 40%로 줄이고, 40% 이하면 그대로 둔다 (완전히 닫지 않는다).
@@ -134,7 +241,7 @@ function AppContent() {
 
     collapseSheetAfterSelection();
     const buses = await fetchBuses(routeNo);
-    setRealtimeBuses(buses);
+    setRealtimeBuses(addRealtimeDisplayInfo(routeNo, buses));
   };
 
   // 노선 경로 비교는 최대 3개까지 다중 선택. 이미 선택된 걸 누르면 해제, 아니면 추가한다.
@@ -156,6 +263,11 @@ function AppContent() {
     }
 
     setSelectedPathRoutes((prev) => [...prev, routeNo]);
+    collapseSheetAfterSelection();
+  };
+
+  const handleToggleDirectionRoute = (routeNo: string) => {
+    setSelectedDirectionRoute((prev) => (prev === routeNo ? null : routeNo));
     collapseSheetAfterSelection();
   };
 
@@ -248,8 +360,9 @@ function AppContent() {
 
   const handlePressRefresh = async () => {
     if (selectedRealtimeRoutes.length === 0) return;
-    const buses = await fetchBuses(selectedRealtimeRoutes[0]);
-    setRealtimeBuses(buses);
+    const routeNo = selectedRealtimeRoutes[0];
+    const buses = await fetchBuses(routeNo);
+    setRealtimeBuses(addRealtimeDisplayInfo(routeNo, buses));
   };
 
   // 실시간 위치 자동 갱신: 노선이 선택되어 있는 동안 일정 주기로 다시 조회한다.
@@ -260,11 +373,43 @@ function AppContent() {
     const routeNo = selectedRealtimeRoutes[0];
     const intervalId = setInterval(async () => {
       const buses = await fetchBuses(routeNo);
-      setRealtimeBuses(buses);
+      setRealtimeBuses(addRealtimeDisplayInfo(routeNo, buses));
     }, REALTIME_POLL_INTERVAL_MS);
 
     return () => clearInterval(intervalId);
   }, [selectedRealtimeRoutes]);
+
+  // API의 방향명이 비어 있거나 모호한 경우, 실시간 버스 좌표를 상행/하행
+  // Polyline과 비교해 실제로 가까운 방향을 표시한다.
+  useEffect(() => {
+    if (realtimeBuses.length === 0 || realtimeRoutePolylines.length === 0) return;
+
+    const upPath = realtimeRoutePolylines.find(
+      (route) => route.color === REALTIME_ROUTE_COLORS.up
+    )?.coordinates ?? [];
+    const downPath = realtimeRoutePolylines.find(
+      (route) => route.color === REALTIME_ROUTE_COLORS.down
+    )?.coordinates ?? [];
+
+    if (upPath.length === 0 && downPath.length === 0) return;
+
+    const nextBuses = realtimeBuses.map((bus) => ({
+      ...bus,
+      direction: classifyBusDirection(
+        { latitude: bus.latitude, longitude: bus.longitude },
+        upPath,
+        downPath
+      ),
+    }));
+
+    const hasChanged = nextBuses.some(
+      (bus, index) => bus.direction !== realtimeBuses[index]?.direction
+    );
+    if (hasChanged) {
+      const routeNo = selectedRealtimeRoutes[0];
+      setRealtimeBuses(addRealtimeDisplayInfo(routeNo, nextBuses));
+    }
+  }, [realtimeBuses, realtimeRoutePolylines, selectedRealtimeRoutes]);
 
   // 실시간 위치 조회 중인 노선이 바뀔 때마다 그 노선의 경로(상행/하행)도 같이 가져와서
   // 지도에 그린다.
@@ -320,7 +465,120 @@ function AppContent() {
     };
   }, [selectedRealtimeRoutes]);
 
+  useEffect(() => {
+    const nextSuggestions = findDirectionSuggestions(directionFrom, directionTo, ROUTE_DIRECTION_SEEDS);
+    setDirectionSuggestions(nextSuggestions.slice(0, 5));
+
+    if (!selectedDirectionRoute || !nextSuggestions.some((route) => route.routeNo === selectedDirectionRoute)) {
+      setSelectedDirectionRoute(nextSuggestions[0]?.routeNo ?? null);
+    }
+  }, [directionFrom, directionTo]);
+
+  useEffect(() => {
+    const query = activeDirectionField === 'from' ? directionFrom : directionTo;
+    if (!activeDirectionField || query.trim().length < 1) {
+      setPlaceSuggestions([]);
+      setIsSearchingPlaces(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsSearchingPlaces(true);
+    const timer = setTimeout(async () => {
+      const results = await searchPlaces(query, mapRegion);
+      if (!cancelled) {
+        setPlaceSuggestions(results);
+        setIsSearchingPlaces(false);
+      }
+    }, 120);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [activeDirectionField, directionFrom, directionTo, mapRegion]);
+
+  useEffect(() => {
+    const activeRoutes = [...routePolylines, ...realtimeRoutePolylines, ...directionRoutePolylines];
+    const routeNames = Object.fromEntries(
+      activeRoutes.map((route) => {
+        const info = getRouteInfo(route.routeNo);
+        return [route.routeNo, {
+          origin: info?.origin ?? route.routeNo,
+          destination: info?.destination ?? route.routeNo,
+        }];
+      })
+    );
+
+    setRouteStopMarkers([
+      ...buildRouteStopMarkers(activeRoutes, routeNames),
+      ...directionNearbyStops,
+    ]);
+  }, [routePolylines, realtimeRoutePolylines, directionRoutePolylines, directionNearbyStops]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadDirectionRoute() {
+      if (activeTab !== 'directions' || !selectedDirectionRoute) {
+        setDirectionRoutePolylines([]);
+        setDirectionRouteLabels([]);
+        return;
+      }
+
+      const segments = await fetchBusRoutes(selectedDirectionRoute);
+      if (cancelled) return;
+
+      const sortedSegments = [...segments].sort((a, b) => a.id.localeCompare(b.id));
+      const nextPolylines: BusRoute[] = sortedSegments.map((segment, index) => ({
+        ...segment,
+        id: `direction-${segment.id}`,
+        color: index === 0 ? '#0ea5e9' : '#7dd3fc',
+      }));
+
+      const nextLabels: RouteLabelMarker[] = [];
+      sortedSegments.forEach((segment, index) => {
+        const routeInfo = getRouteInfo(selectedDirectionRoute);
+        const firstCoordinate = segment.coordinates[0];
+        const lastCoordinate = segment.coordinates[segment.coordinates.length - 1];
+
+        if (firstCoordinate) {
+          nextLabels.push({
+            id: `${selectedDirectionRoute}-direction-origin-${index}`,
+            routeNo: selectedDirectionRoute,
+            latitude: firstCoordinate.latitude,
+            longitude: firstCoordinate.longitude,
+          });
+        }
+
+        if (lastCoordinate) {
+          const manualTurnaround = routeInfo?.manualTurnaround ?? {
+            latitude: lastCoordinate.latitude,
+            longitude: lastCoordinate.longitude,
+          };
+
+          nextLabels.push({
+            id: `${selectedDirectionRoute}-direction-turnaround-${index}`,
+            routeNo: selectedDirectionRoute,
+            latitude: manualTurnaround.latitude,
+            longitude: manualTurnaround.longitude,
+          });
+        }
+      });
+
+      setDirectionRoutePolylines(nextPolylines);
+      setDirectionRouteLabels(spreadOverlappingLabels(nextLabels));
+    }
+
+    loadDirectionRoute();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, selectedDirectionRoute]);
+
   const isRealtimeTab = activeTab === 'realtime';
+  const isDirectionsTab = activeTab === 'directions';
 
   return (
     <View style={styles.container}>
@@ -331,11 +589,29 @@ function AppContent() {
         showsUserLocation={showsUserLocation}
         onHeadingChange={setHeading}
         buses={realtimeBuses}
-        routes={[...routePolylines, ...realtimeRoutePolylines]}
-        routeLabels={routeLabels}
+        routes={[...routePolylines, ...realtimeRoutePolylines, ...directionRoutePolylines]}
+        routeStops={routeStopMarkers}
+        routeLabels={[...routeLabels, ...directionRouteLabels]}
+        onRegionChange={setMapRegion}
       />
 
-      <TopBar activeTab={activeTab} onPressRefresh={handlePressRefresh} />
+      <TopBar
+        activeTab={activeTab}
+        onPressRefresh={handlePressRefresh}
+        directionFrom={directionFrom}
+        directionTo={directionTo}
+        onChangeDirectionFrom={setDirectionFrom}
+        onChangeDirectionTo={setDirectionTo}
+        directionSuggestions={placeSuggestions}
+        isSearchingPlaces={isSearchingPlaces}
+        activeDirectionField={activeDirectionField}
+        onFocusDirectionField={setActiveDirectionField}
+        onSelectDirectionPlace={handleSelectDirectionPlace}
+        routeSuggestions={directionSuggestions}
+        selectedDirectionRoute={selectedDirectionRoute}
+        onSelectDirectionRoute={setSelectedDirectionRoute}
+        onSubmitDirections={handleSubmitDirections}
+      />
 
       {/* 노선 경로 비교 중이면 검색창 아래에 선택된 노선(색상 포함) 칩을 보여준다. */}
       <SelectedRouteChips
@@ -363,9 +639,21 @@ function AppContent() {
 
       <RouteSelectSheet
         ref={sheetRef}
-        routes={SORTED_ROUTE_NUMBERS}
-        selectedRoutes={isRealtimeTab ? selectedRealtimeRoutes : selectedPathRoutes}
-        onToggleRoute={isRealtimeTab ? handleToggleRealtimeRoute : handleTogglePathRoute}
+        routes={isDirectionsTab ? directionSuggestions.map((route) => route.routeNo) : SORTED_ROUTE_NUMBERS}
+        selectedRoutes={
+          isRealtimeTab
+            ? selectedRealtimeRoutes
+            : isDirectionsTab
+              ? selectedDirectionRoute ? [selectedDirectionRoute] : []
+              : selectedPathRoutes
+        }
+        onToggleRoute={
+          isRealtimeTab
+            ? handleToggleRealtimeRoute
+            : isDirectionsTab
+              ? handleToggleDirectionRoute
+              : handleTogglePathRoute
+        }
         onChangeIndex={handleSheetChangeIndex}
         favorites={favorites}
         onToggleFavorite={toggleFavorite}
